@@ -1,4 +1,4 @@
-// The 📄 beside a reply box puts the "summarize this thread as HTML" template into that box,
+// The 📄 beside a reply or capture box puts the "summarize this thread as HTML" template into that box,
 // sending nothing. The text comes from GET /console/api/html-brief (a deployment may replace it,
 // see html_brief.py); {{project}} becomes the thread's Ebi Workspace project. A blank that lists
 // its options — ［A／B］, or [A / B] in English — is picked with buttons in a small panel before
@@ -122,7 +122,8 @@ window.ConsoleHtmlBrief = (() => {
         e.preventDefault();
         // A second press closes the panel; one left behind by a re-built view is just dropped.
         if (open) { const shown = open.pop.isConnected; closePanel(); if (shown) return; }
-        insert(box, project, e.currentTarget);
+        // *project* is a path, or a function read at click time (the capture box's picker).
+        insert(box, typeof project === "function" ? project() : project, e.currentTarget);
       },
       text: "📄" });
   }
