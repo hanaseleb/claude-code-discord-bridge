@@ -167,6 +167,8 @@ About 140 changes since v5.2.0. The detailed entries follow below; this is the s
   and attach it; like 🌙 it sends nothing (hidden below 640px, so a phone keeps the reply box wide). `GET /console/api/html-brief` serves the text;
   `CCDB_HTML_BRIEF_TEMPLATE_FILE` replaces the built-in one (at most 4000 characters), and
   `{{project}}` becomes the thread's Ebi Workspace project.
+- Console: the capture box (a new request) has 📄 too; `{{project}}` there is the project picked
+  above the box. On a portrait phone the reply box keeps the full width, with its buttons in a row below.
 
 ### Fixed
 
