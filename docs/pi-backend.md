@@ -95,6 +95,27 @@ turn with no way to change it from Discord except `/model set`. `CCDB_PI_MODEL` 
 default so a fresh thread starts on a model that works; `/model set` still overrides it per thread
 or globally.
 
+### Copilot authentication and catalog errors
+
+A successful login does not mean every model in the downloaded catalog is callable. Check
+`pi --list-models` and the account's model availability before replacing credentials after a
+`model_not_supported` error. A model disabled by GitHub must be enabled there; registering its ID
+locally does not grant access.
+
+If GitHub accepts a model that pi does not know, declare it in `models.json` with its supported
+API. For example, `github-copilot/gpt-4.1` requires `openai-completions`; treating an unknown ID as
+a Responses model returns `unsupported_api_for_model`. See pi's [model configuration reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/models-configuration.md).
+Keep Copilot's OAuth authentication instead of copying tokens into the model configuration.
+
+After verifying an actual response and a tool call, select that model with `/model` while the
+conversation uses pi. Pi's own `defaultModel` does not override a model already stored by ccdb.
+The Console's default Pi model and an existing conversation's Pi model are separate settings.
+
+When retiring a provider, `pi auth logout <provider>` removes its stored credential but leaves
+its downloaded catalog and custom model declarations. Remove its entries from both catalog
+files above as well, otherwise ccdb will continue suggesting those models. Environment-based
+credentials, when configured, must also be removed separately.
+
 ## Security
 
 pi states plainly that it has no built-in sandbox, that built-in tools run with the permissions of
