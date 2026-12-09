@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 from claude_code_core.types import RateLimitInfo
 
-from ..account_turns import codex_windows
+from ..account_turns import codex_windows, refresh_antigravity_pool
 from .antigravity_quota import antigravity_windows
 
 if TYPE_CHECKING:
@@ -173,6 +173,12 @@ class UsageReader:
 
     async def _pool_entries(self, now: float) -> list[dict[str, Any]]:
         assert self._router is not None
+        if self._router.pool_for("antigravity") is not None:
+            # agy streams no usage; without this the strip stays empty until a turn runs.
+            try:
+                await refresh_antigravity_pool(self._router)
+            except Exception:
+                logger.warning("console: could not refresh Antigravity pool usage", exc_info=True)
         try:
             statuses = await self._router.statuses()
         except Exception:
