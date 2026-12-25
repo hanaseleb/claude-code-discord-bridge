@@ -941,6 +941,7 @@ function buildDetail(pane, item, key) {
     h("div", { class: "msgs-wrap" }, msgs, jump),
     h("div", { class: "live-slot", id: "live-slot" }),
   ];
+  const threadAI = item.thread_id && window.ConsoleBackend.forItem(item.id);
   if (item.thread_id) {
     // Drafts survive the refresh and switching between items.
     const box = h("textarea", { id: "reply", placeholder: T.reply_ph, rows: 3,
@@ -956,7 +957,7 @@ function buildDetail(pane, item, key) {
     main.push(form);
     box.value = state.drafts[item.id] || "";
     window.ConsolePaste.attach(box, item.id, tray);
-    window.ConsoleSlash.attach(box, item.id, meta);
+    window.ConsoleSlash.attach(box, item.id, meta, threadAI);
     window.ConsoleBoxSize.attach(form, box, grow);
     requestAnimationFrame(() => grow(box));
   }
@@ -972,7 +973,7 @@ function buildDetail(pane, item, key) {
   const nodes = [
     h("div", { class: "d-head", id: "d-head" }),
     h("div", { class: "d-drawer", id: "d-drawer", hidden: true }),
-    window.ConsoleBackend.controls(item),
+    window.ConsoleBackend.controls(item, threadAI),
     body,
   ];
   pane.replaceChildren(...nodes.filter(Boolean));
