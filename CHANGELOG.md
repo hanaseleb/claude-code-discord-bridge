@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Antigravity (agy) says why it denied a tool.** When agy cannot honour the permission mode
+  (agy 1.6 drops `--mode auto` to auto-deny where AppArmor blocks its sandbox), its `warning:` line
+  from stderr now leads the denial notice and the relay log, instead of only advice to skip
+  permissions.
 - A thread that only waits for CI or another job no longer puts an empty question card in front of
   you. A question the agent really asks still becomes a card (#2427).
 - A Console conversation whose turn was cut off by a restart, a crash or running out of memory
