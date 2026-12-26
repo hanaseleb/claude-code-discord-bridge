@@ -42,7 +42,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Title the conversation | ✅ | ✅ | ➖ |
 | Group the current work list into status, project or goal columns | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Edit a .drawio diagram and watch an agent's revision animate in place | ❌ [#2505](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2505) | ✅ | ❌ [#2505](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2505) |
-| Ask an AI a short question without starting a thread | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) | ✅ | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) |
+| Ask an AI from a small chat window over the current screen | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) | ✅ | ❌ [#2511](https://github.com/ebibibi/ebi-agent-chat-relay/issues/2511) |
 
 - **Approve or deny a tool the agent asks for** on Console: ConsoleSurface.prompt_choice has no live buttons and returns None at once, so the prompt takes its default.
 - **Send files to the agent** on Teams: TeamsSessionHost passes only the message text; attached files are counted for attention but never reach the agent.
@@ -51,8 +51,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 - **Group the current work list into status, project or goal columns** on Teams: Teams has no switch for the Console work list layout.
 - **Edit a .drawio diagram and watch an agent's revision animate in place** on Discord: Discord cannot embed the draw.io editor.
 - **Edit a .drawio diagram and watch an agent's revision animate in place** on Teams: Teams cards cannot embed the draw.io editor.
-- **Ask an AI a short question without starting a thread** on Discord: Discord has no window for a question outside a thread.
-- **Ask an AI a short question without starting a thread** on Teams: Teams has no window for a question outside a thread.
+- **Ask an AI from a small chat window over the current screen** on Discord: Discord has no window over the current screen; a question starts a thread.
+- **Ask an AI from a small chat window over the current screen** on Teams: Teams has no window over the current screen; a question starts a thread.
 
 ## Waits, schedules, notifications and triggers
 
