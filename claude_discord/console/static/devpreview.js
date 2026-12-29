@@ -75,6 +75,7 @@ window.ConsoleDevPreview = (() => {
   // The Ask AI buttons (quickask.css) show only under theirs.
   function applyClasses() {
     document.documentElement.classList.toggle("preview-fluent", Boolean(status.fluent?.enabled));
+    window.ConsoleFluentIcons.setEnabled(Boolean(status.fluent?.enabled));
     document.documentElement.classList.toggle("preview-quickask", Boolean(status.quickask?.enabled));
     document.documentElement.classList.toggle("phone-compact", Boolean(status.compact?.enabled));
     window.dispatchEvent(new Event("console-phone-compact-change"));
