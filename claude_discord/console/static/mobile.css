@@ -149,7 +149,14 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
 
 @media (max-width: 700px) {
   :is(button, input, textarea, select, summary, .btn, [role=button]),
-  .btn.bulk-review, .btn.bulk-candidates {
+  .btn.bulk-review, .btn.bulk-candidates, .btn.bulk-tidy, .btn.bulk-tidy-last,
+  .pin-order .btn, .tidy-section > summary, .tidy-actions .btn, .auto-routines .btn,
+  .list-head .qa-launch, .qa-window .btn, .anon-seg .btn, .detail .d-head > .anon-head,
+  .zen-bar .btn, .effort-bar .zen-start, .sec-quick .chip, .sec-form .btn,
+  .sec-buttons :is(.btn, .chip), .sec-detail summary, .press-fail button,
+  .pb-months summary, .page-board .pb-line .pb-main :is(button,a).pb-chip,
+  .goal-capture [data-section="report"] button.pb-chip,
+  .goal-capture:not(.goal-writing) #capture-input:placeholder-shown {
     min-height: 44px;
     min-width: 44px;
   }

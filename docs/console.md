@@ -68,6 +68,9 @@ fetches the current list immediately. Reloading the tab also resumes updates.
 Use Tab to reach a thread title, its bulk selection checkbox or its other actions separately.
 Enter opens the focused title. On desktop, focus a column divider and press Left or Right
 to change the width. Up and Down resize the reply box when its top edge has focus.
+To avoid triggering actions with letters or numbers, clear **Single-key shortcuts** near
+the language selector. The browser remembers this setting. Tab, Enter, Escape, arrow keys
+and shortcuts with modifier keys still work.
 
 | View | Shows |
 |---|---|
