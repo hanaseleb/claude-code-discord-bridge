@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Fluent 2 appearance** (#2660) is an optional development preview in the Console.
-  Try square corners, monochrome icons and higher contrast, or switch back without reloading.
+  Try Fluent corner radii, monochrome icons and higher contrast, or switch back without reloading.
 
 - **Tell the AI what to do with a Workspace task, from its row**: each task under **From Ebi
   Workspace** in Focus has **🤖 Tell the AI**. Write a line such as "this is not my job, take it off

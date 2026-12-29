@@ -18,7 +18,11 @@
   --p1: var(--me);
   --p2: var(--accent);
   --p3: var(--dim);
-  --radius: 0;
+  --borderRadiusSmall: 2px;
+  --borderRadiusMedium: 4px;
+  --borderRadiusXLarge: 8px;
+  --borderRadiusCircular: 10000px;
+  --radius: var(--borderRadiusMedium);
   --stroke: 1px;
   --indicator: 2px;
   --focus: var(--indicator) solid var(--text);
@@ -28,8 +32,25 @@
 }
 .preview-fluent body, .preview-fluent .family-tasks, .preview-fluent .family-tasks * { line-height: 1.5; }
 .preview-fluent *, .preview-fluent *::before, .preview-fluent *::after {
-  border-radius: var(--radius) !important;
   box-shadow: none !important;
+}
+/* Fluent medium controls and cards, small outlined labels, and dialog surfaces.
+   Keep the circular shape for switches and status dots, not filter buttons. */
+.preview-fluent :where(button, .btn, input, select, textarea, .chip, .guide-card, .family-task,
+  .msg:not(.activity), .thread-group, .pb-card, .u-be, .live, .toast, .dp-warn, .sit-member,
+  .sit-ask, .place-menu, .auto-routines article, .embed, .md pre, .md code) {
+  border-radius: var(--borderRadiusMedium) !important;
+}
+.preview-fluent :is(.pri, .tag, .selection-label, .family-role, .focus-rest-count,
+  .dp-badge, input[type=checkbox], .u-bar), .preview-fluent .bulk-check::before {
+  border-radius: var(--borderRadiusSmall) !important;
+}
+.preview-fluent :is(dialog, .switch-shell, .about-dialog, .social-dialog, .cl-dialog) {
+  border-radius: var(--borderRadiusXLarge) !important;
+}
+.preview-fluent :is(.switch-toggle, .switch-knob, input[type=radio]),
+.preview-fluent .row.fresh .title::before {
+  border-radius: var(--borderRadiusCircular) !important;
 }
 .preview-fluent .fluent-text { pointer-events: none; }
 .preview-fluent .fluent-original {

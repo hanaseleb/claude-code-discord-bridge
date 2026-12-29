@@ -22,7 +22,7 @@ window.ConsoleDevPreview = (() => {
   const STRINGS = {
     en: {
       fluent: { label: "Fluent 2 appearance",
-        desc: "Use square corners, monochrome icons and a high-contrast dark palette.",
+        desc: "Use Fluent corner radii, monochrome icons and a high-contrast dark palette.",
         writes: "Turn this off to restore the original appearance." },
       quickask: { label: "Ask AI", desc: "Ask a short question without starting a thread (Alt+Q).", writes: "Nothing is saved until you continue in a thread." },
       drawio: { label: "draw.io diagrams", desc: "Edit diagrams and ask AI for changes.", writes: "Saves overwrite the current file after checking its revision." },
@@ -42,7 +42,7 @@ window.ConsoleDevPreview = (() => {
     },
     ja: {
       fluent: { label: "Fluent 2 の外観",
-        desc: "角を四角くし、単色のアイコンとコントラストの高いダーク配色を使います。",
+        desc: "Fluent 標準の角丸、単色のアイコンとコントラストの高いダーク配色を使います。",
         writes: "オフにすると元の外観に戻ります。" },
       quickask: { label: "AIに質問", desc: "スレッドを作らずに短く質問します（Alt+Q）。", writes: "「スレッドで続ける」まで何も保存しません。" },
       drawio: { label: "draw.io の図", desc: "図を編集し、スレッドの AI に変更を依頼できます。", writes: "保存時に版を照合し、元のファイルを更新します。" },
