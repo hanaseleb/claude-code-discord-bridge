@@ -18,7 +18,6 @@
   --p1: var(--me);
   --p2: var(--accent);
   --p3: var(--dim);
-  --u-warn: var(--me);
   --radius: 0;
   --stroke: 1px;
   --indicator: 2px;
@@ -40,6 +39,14 @@
 }
 .preview-fluent :is(.nav, .usage) { background: var(--nav); }
 .preview-fluent :is(.list-pane, .detail, .thread-group .family-root) { background: var(--bg); }
+.preview-fluent :is(.usage, .usage-icon) { --u-warn: var(--me); }
+.preview-fluent .u-be:is(.hot, .out, .warn) { background: var(--bg); border-width: var(--stroke); }
+.preview-fluent :is(.thread-group, .thread-group-heading) { border-color: var(--line); }
+.preview-fluent .thread-group-heading { background: var(--panel); }
+.preview-fluent .thread-group-label { color: var(--text); }
+.preview-fluent .thread-group-count { color: var(--dim); }
+.preview-fluent .thread-group .family-child .main::before,
+.preview-fluent .thread-group .family-child .main::after { border-color: var(--control); }
 .preview-fluent .nav button:hover { background: var(--raise); }
 .preview-fluent .nav button.active {
   background: var(--selected); color: var(--text); position: relative;
@@ -93,15 +100,15 @@
   color: var(--text); background: linear-gradient(var(--accent), var(--accent)) bottom / 100% var(--indicator) no-repeat;
 }
 .preview-fluent :focus-visible { outline: var(--focus) !important; outline-offset: var(--indicator) !important; }
-.preview-fluent input[type=checkbox] { width: 20px; height: 20px; margin: 2px 4px 2px 0; }
+.preview-fluent input[type=checkbox] { width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
 .preview-fluent .linkish.sit-thread { min-height: 24px; }
-@media (max-width: 900px) {
-  .preview-fluent :is(button, select, input:not([type=hidden], [type=checkbox]), [role=button], .btn, label:has(input[type=checkbox])) {
+@media (max-width: 700px) {
+  .preview-fluent :is(button, select, input:not([type=hidden]), textarea, summary, [role=button], a.btn) {
     min-height: 44px; min-width: 44px;
   }
-  /* The hit area extends into the row padding without widening the checkbox column. */
+  /* Keep the 44px hit area and draw a smaller mark in the list gutter. */
   .preview-fluent .row .bulk-check {
-    appearance: none; width: 44px; height: 44px; margin: 0 6px 0 0;
+    appearance: none; width: 44px; height: 44px; margin: 0;
     display: grid; place-items: center;
   }
   .preview-fluent .bulk-check::before {
@@ -110,5 +117,24 @@
   }
   .preview-fluent .bulk-check:checked::before {
     content: "✓"; color: var(--text); background: var(--brand); border-color: var(--accent);
+  }
+}
+
+/* Generated icons use the same paths as the inline SVGs. */
+.preview-fluent .row.pinned .title::after,
+.preview-fluent .u-be:is(.alert, .warn) .u-name::before {
+  display: inline-block; width: 1em; height: 1em; vertical-align: -.15em;
+  background: currentColor;
+}
+.preview-fluent .row.pinned .title::after {
+  content: "" / "📌"; margin-left: .25em; mask: var(--fluent-pin) center / contain no-repeat;
+}
+.preview-fluent .u-be:is(.alert, .warn) .u-name::before {
+  content: "" / "⚠"; mask: var(--fluent-warning) center / contain no-repeat;
+}
+@media (max-width: 900px) {
+  .preview-fluent.phone-compact .list-head #search-messages::before {
+    content: ""; display: inline-block; width: 1em; height: 1em;
+    background: currentColor; mask: var(--fluent-search) center / contain no-repeat;
   }
 }
