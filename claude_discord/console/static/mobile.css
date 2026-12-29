@@ -59,6 +59,7 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
     :is(.d-tabs, #d-family, #d-ws, #d-notes, .live-slot, form.reply) { display: none; }
   .nav { top: var(--mobile-top, 0px); bottom: auto; height: var(--mobile-height, 100dvh); }
   .nav button { min-height: 44px; }
+  .nav .shortcut-setting { min-height: 44px; }
   .nav .lang-toggle button { min-height: 36px; min-width: 44px; font-size: 14px; }
   .backend-picker { max-height: calc(var(--mobile-height, 100dvh) - 24px); overflow-y: auto; }
   .backend-picker .chip { min-height: 44px; }

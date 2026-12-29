@@ -39,6 +39,7 @@ const I18N = {
     me: "Inbox", candidate: "Done?", ai: "Running / waiting", todo: "To do", idle: "Idle", recent: "Recent", goals: "🧭 Goals", tree: "Tree", snoozed: "Snoozed", done: "Done",
     filter: "Filter…", capture: "+ Write down work, Ctrl+Enter to add (c) — lines after the first become a note", capture_ai: "+ Write down work, Ctrl+Enter hands it to AI (c) — lines after the first become a note",
     social: "Post to social networks", social_settings: "Social destinations", settings: "Settings",
+    settings_ai: "AI", settings_notify: "Notifications", settings_view: "Display and keys", settings_more: "Features and account",
     social_hint: "✏️ adds your own instructions for a network. Saved for all your devices. The agent needs posting access to each network.",
     autostart: "AI starts right away", empty: "Nothing here. 🎉",
     activity: (n) => `⚙ Activity (${n})`, details: "Details",
@@ -99,6 +100,7 @@ const I18N = {
     me: "受信箱", candidate: "完了候補", ai: "実行中・再開待ち", todo: "やること", idle: "止まっている", recent: "更新順", goals: "🧭 目標", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
     filter: "絞り込み…", capture: "＋ 思いついた仕事を書いて Ctrl+Enter（c）。2行目以降はメモ", capture_ai: "＋ 思いついた仕事を書いて Ctrl+Enter → AIが着手（c）。2行目以降はメモ",
     social: "SNS群に投稿", social_settings: "SNS投稿先の設定", settings: "設定",
+    settings_ai: "AI", settings_notify: "通知", settings_view: "表示と操作", settings_more: "機能とアカウント",
     social_hint: "✏️ で媒体ごとの指示を自由に書けます。設定は次回も、ほかの端末でもそのまま使えます。投稿には各SNSへの連携が必要です。",
     autostart: "AIがすぐ着手", empty: "ここには何もありません 🎉",
     activity: (n) => `⚙ 内部の動き（${n}）`, details: "詳細",
@@ -713,8 +715,11 @@ window.addEventListener("click", () => {
 
 // Open or closed is kept here, not in the DOM: renderNav rebuilds the menu on every refresh.
 let settingsOpen = (() => { try { return localStorage.getItem("navSettingsOpen") === "1"; } catch { return false; } })();
-function settingsGroup(items) {
-  const body = h("div", { class: "nav-settings-body", id: "nav-settings-body", hidden: !settingsOpen }, items);
+// groups: [heading, items] pairs. Each group gets a small heading so the list reads as sections, not one long run.
+function settingsGroup(groups) {
+  const body = h("div", { class: "nav-settings-body", id: "nav-settings-body", hidden: !settingsOpen },
+    groups.map(([, items]) => items.filter(Boolean)).flatMap((items, i) => items.length
+      ? [h("div", { class: "nav-settings-head", text: groups[i][0] }), ...items] : []));
   const toggle = h("button", { type: "button", class: "nav-settings-toggle", id: "nav-settings-toggle", "aria-controls": "nav-settings-body",
     "aria-expanded": String(settingsOpen), onclick: () => {
       settingsOpen = !settingsOpen;
@@ -758,33 +763,41 @@ function renderNav() {
     window.ConsoleNoteSearch.nav(),
     // What is set once and rarely touched folds under one "Settings" entry.
     settingsGroup([
-    // The AIs first (the parent, then its children) and how many run at once; then how the AIs work,
-    // notifications, display and keys, features, and the account; About last.
-    window.ConsoleBackend.nav(),
-    window.ConsoleBackend.childNav(),
-    window.ConsoleSlots.nav(),
-    window.ConsoleBackend.parentNav ? window.ConsoleBackend.parentNav() : null,
-    window.ConsoleFollowup ? window.ConsoleFollowup.nav() : null,
-    window.ConsoleAutomation ? window.ConsoleAutomation.nav() : null,
-    window.ConsoleNotify ? h("button", { class: "nav-notify" + (window.ConsoleNotify.isOn() ? " on" : ""),
-      onclick: () => window.ConsoleNotify.toggle() },
-      h("span", { text: window.ConsoleNotify.isOn() ? T.notify_on : T.notify_off })) : null,
-    window.ConsoleNotify && window.ConsoleNotify.isOn() ? h("button", {
-      class: "nav-notify" + (window.ConsoleNotify.finishedOn() ? " on" : ""),
-      title: LANG === "ja" ? "ふつうのターン完了でも鳴らすか（判断が要るものは常に鳴ります）"
-        : "Whether an ordinary finished turn also rings (what needs you always rings)",
-      onclick: () => window.ConsoleNotify.toggleFinished() },
-      h("span", { text: window.ConsoleNotify.finishedOn() ? T.notify_finished_on : T.notify_finished_off })) : null,
-    window.ConsolePush ? window.ConsolePush.nav() : null,
-    $("list-updates"),
-    $("single-key").closest("label"),
-    $("key-help-label").parentElement,
-    window.ConsoleSwitches.nav(),
-    window.ConsoleDevPreview ? window.ConsoleDevPreview.nav() : null,
-    $("social-settings"),
-    h("button", { class: "nav-auth", onclick: () => window.ConsoleAuth.showDevices() },
-      h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
-    window.ConsoleAbout ? window.ConsoleAbout.nav() : null,
+    // The AIs first (the parent, then its children) and how many run at once, then how they work;
+    // notifications; display and keys; features and the account, About last.
+    [T.settings_ai, [
+      window.ConsoleBackend.nav(),
+      window.ConsoleBackend.childNav(),
+      window.ConsoleSlots.nav(),
+      window.ConsoleBackend.parentNav ? window.ConsoleBackend.parentNav() : null,
+      window.ConsoleFollowup ? window.ConsoleFollowup.nav() : null,
+      window.ConsoleAutomation ? window.ConsoleAutomation.nav() : null,
+    ]],
+    [T.settings_notify, [
+      window.ConsoleNotify ? h("button", { class: "nav-notify" + (window.ConsoleNotify.isOn() ? " on" : ""),
+        onclick: () => window.ConsoleNotify.toggle() },
+        h("span", { text: window.ConsoleNotify.isOn() ? T.notify_on : T.notify_off })) : null,
+      window.ConsoleNotify && window.ConsoleNotify.isOn() ? h("button", {
+        class: "nav-notify" + (window.ConsoleNotify.finishedOn() ? " on" : ""),
+        title: LANG === "ja" ? "ふつうのターン完了でも鳴らすか（判断が要るものは常に鳴ります）"
+          : "Whether an ordinary finished turn also rings (what needs you always rings)",
+        onclick: () => window.ConsoleNotify.toggleFinished() },
+        h("span", { text: window.ConsoleNotify.finishedOn() ? T.notify_finished_on : T.notify_finished_off })) : null,
+      window.ConsolePush ? window.ConsolePush.nav() : null,
+    ]],
+    [T.settings_view, [
+      $("list-updates"),
+      $("single-key").closest("label"),
+      $("key-help-label").parentElement,
+    ]],
+    [T.settings_more, [
+      window.ConsoleSwitches.nav(),
+      window.ConsoleDevPreview ? window.ConsoleDevPreview.nav() : null,
+      $("social-settings"),
+      h("button", { class: "nav-auth", onclick: () => window.ConsoleAuth.showDevices() },
+        h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
+      window.ConsoleAbout ? window.ConsoleAbout.nav() : null,
+    ]],
     ]),
   ].filter(Boolean));
   if (focused) $(focused)?.focus();
