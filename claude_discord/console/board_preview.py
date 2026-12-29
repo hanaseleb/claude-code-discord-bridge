@@ -54,6 +54,7 @@ class PreviewSwitch:
 
 
 BOARDS = PreviewSwitch("board pages", "console.preview.boards")
+HTML_COMMENTS = PreviewSwitch("HTML comments", "console.preview.html_comments")
 KANBAN = PreviewSwitch("kanban", "console.preview.kanban")
 FLUENT = PreviewSwitch("Fluent 2 appearance", "console.preview.fluent")
 COMPACT_PHONE = PreviewSwitch("compact phone header", "console.preview.compact-phone")
