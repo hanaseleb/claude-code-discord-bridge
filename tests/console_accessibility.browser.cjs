@@ -1,0 +1,73 @@
+// npm install --no-save playwright axe-core && node --test tests/console_accessibility.browser.cjs
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { launchBrowser } = require('./console_browser.cjs');
+const { routeConsole } = require('./console_static.cjs');
+const { visitScreens } = require('../scripts/readme_screenshots.cjs');
+
+test('README Focus, Tree and phone meet AA and enhanced text contrast', async t => {
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
+  // The Japanese fixtures translate the English samples in place.
+  for (const language of ['en', 'ja']) {
+    await visitScreens(browser, language, async (page, name) => {
+      await t.test(language + ' ' + name, async () => {
+        await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+        const failures = await page.evaluate(async () => {
+          const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+          const aa = await axe.run(document, { runOnly: { type: 'tag', values: tags } });
+          const enhanced = await axe.run(document, { runOnly: ['color-contrast-enhanced'] });
+          return [...aa.violations, ...enhanced.violations].flatMap(rule =>
+            rule.nodes.map(node => [rule.id, node.target, node.failureSummary]));
+        });
+        assert.deepEqual(failures, []);
+        const small = await page.evaluate(() => {
+          const min = innerWidth <= 700 ? 44 : 24;
+          return [...document.querySelectorAll('button,input,textarea,select,summary,a.btn,[role=button]')]
+            .filter(el => {
+              const {width, height} = el.getBoundingClientRect();
+              return width && height && getComputedStyle(el).visibility === 'visible' && (width < min || height < min);
+            }).map(el => el.outerHTML.slice(0, 120));
+        });
+        assert.deepEqual(small, []);
+      });
+    });
+  }
+});
+
+test('pause ignores a late poll and reconnect, resume fetches the latest list', async t => {
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
+  const page = await browser.newPage({ locale: 'en-US' });
+  let count = 0;
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await routeConsole(page, async (route, {pathname}) => {
+    let data = {};
+    if (pathname.endsWith('/board')) {
+      const title = 'Task ' + ++count;
+      if (count === 2) await held;
+      data = { items: [{id:'t1', thread_id:'1', title, status:'waiting', bucket:'me', priority:2}] };
+    }
+    await route.fulfill({ json: data });
+  });
+  await page.goto('http://console.test/#me');
+  const title = page.locator('.row .title').first();
+  await title.waitFor();
+  const request = page.waitForRequest(r => new URL(r.url()).pathname.endsWith('/board'));
+  const pending = page.evaluate(() => pollBoard());
+  await request;
+  const pause = page.locator('#list-updates');
+  await pause.press('Enter');
+  release();
+  await pending;
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event('console:reconnected'));
+    await pollBoard();
+  });
+  assert.equal(count, 2);
+  assert.match(await title.innerText(), /Task 1/);
+  await pause.press('Space');
+  await page.locator('.row .title', {hasText:'Task 3'}).first().waitFor();
+  await page.getByRole('img', {name:'waiting for you'}).first().waitFor();
+  await title.press('Enter');
+  await page.locator('#reply').waitFor();
+});
