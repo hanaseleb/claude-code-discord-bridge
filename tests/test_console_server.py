@@ -78,6 +78,43 @@ async def test_only_the_html_preview_frame_gets_its_own_policy(client) -> None:
         assert response.headers["X-Frame-Options"] == "DENY"
 
 
+async def test_live_frame_policy(client, monkeypatch) -> None:
+    from claude_discord.console import server
+
+    url = "/static/html-live-frame.html"
+    disabled = await client.get(url)
+    assert disabled.status == 404 and "Preview disabled" in await disabled.text()
+    monkeypatch.setattr(server.HTML_COMMENTS, "active", AsyncMock(return_value=True))
+    frame = await client.get(url)
+    assert frame.status == 200
+    assert frame.headers["X-Frame-Options"] == "SAMEORIGIN"
+    hosts = (
+        "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com "
+        "https://fonts.googleapis.com https://fonts.gstatic.com https://code.jquery.com"
+    )
+    assert frame.headers["Content-Security-Policy"] == (
+        "sandbox allow-scripts; default-src 'none'; "
+        f"script-src 'unsafe-inline' 'unsafe-eval' {hosts}; "
+        f"style-src 'unsafe-inline' {hosts}; font-src data: {hosts}; img-src data: blob: {hosts}; "
+        "connect-src 'none'; frame-src 'none'; frame-ancestors 'self'; "
+        "base-uri 'none'; form-action 'none'"
+    )
+    assert '<iframe id="page" sandbox="allow-scripts"' in await frame.text()
+
+
+def test_live_frame_host_override(monkeypatch) -> None:
+    from claude_discord.console.server import _html_script_hosts
+
+    monkeypatch.setenv(
+        "CONSOLE_HTML_SCRIPT_HOSTS",
+        "https://example.org ftp://x https://*.example.org https://user@host "
+        "https://bad/path https://x; https://. 'self'",
+    )
+    assert _html_script_hosts() == "https://example.org"
+    monkeypatch.setenv("CONSOLE_HTML_SCRIPT_HOSTS", "")
+    assert _html_script_hosts() == ""
+
+
 async def test_the_api_requires_authentication(client) -> None:
     assert (await client.get("/console/api/board")).status == 401
     assert (
