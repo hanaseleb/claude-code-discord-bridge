@@ -115,7 +115,7 @@ window.ConsoleSlots = (() => {
   // The buttons for *item*'s state; empty when nothing applies. *compact* drops the words.
   function controls(item, compact) {
     const b = (cls, icon, text, hint, onclick) => h("button", {
-      class: `btn slot-btn ${cls}`, type: "button", title: hint, "aria-label": hint,
+      class: `btn slot-btn ${cls}`, type: "button", title: hint, "aria-label": text,
       onclick: (e) => { e.stopPropagation(); onclick(); },
       text: compact ? icon : `${icon} ${text}`,
     });
