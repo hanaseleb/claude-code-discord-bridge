@@ -104,7 +104,7 @@
 .preview-fluent input[type=checkbox] { width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
 /* Match the Console phone breakpoint for enhanced touch targets. */
 .preview-fluent :is(.nav-fold, .slots-step, .guide-link, .slot-btn, .team-parent-mode,
-  .family-heading, .family-open, .sit-thread, .thread-group-toggle) {
+  .family-heading, .family-open, .sit-thread, .sit-hide, .sit-row summary, .thread-group-toggle) {
   min-height: var(--target); min-width: var(--target);
 }
 @media (max-width: 700px) {
