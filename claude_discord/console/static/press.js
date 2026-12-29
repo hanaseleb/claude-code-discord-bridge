@@ -89,7 +89,8 @@ window.ConsolePress = (() => {
     if (!target) return;
     // A label passes its click on to its checkbox: that is still the same press.
     if (target.matches("input") && target.closest("label") && performance.now() - last.at < 50) return;
-    ring(target);
+    // Opening a row moves it (the detail pane takes room), so a ring there is left behind on empty space.
+    if (!target.matches(".row")) ring(target);
     acted(nameOf(target));
   }, true);
   window.addEventListener("change", () => acted(), true);

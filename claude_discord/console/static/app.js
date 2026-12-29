@@ -17,7 +17,7 @@ const I18N = {
     bp_model_other: "other model, Enter", bp_default: "Default", bp_title_thread: "Backend for this conversation",
     bp_title_default: "Default for new conversations", bp_note_thread: "Applies from the next turn of this conversation.",
     bp_note_default: "New conversations start with this; a conversation's own choice wins.", pause: "Pause", stop: "Stop", resume: "Resume", first: "First", later: "Later",
-    single_key: "Single-key shortcuts",
+    single_key: "Single-key shortcuts", key_help: "Keys",
     freeze_list: "Pause list updates", thaw_list: "Resume list updates",
     paused: "paused", pause_hint: "Stop this turn now and mark the thread paused; Resume carries on",
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
@@ -27,7 +27,7 @@ const I18N = {
     slots_hint: "Threads running now / the most that may run at once", slots_up: "Allow one more at once",
     slots_down: "Allow one fewer at once", slots_set: (n) => `Up to ${n} at once`, restart_idle: "Accepting work until running, finishing and queued counts reach zero", restart_waiting: "🔄 Update waiting", restart_draining: "🔄 Restarting when the running turns finish", restart_restarting: "🔄 Restarting…", restart_after: (t) => `Restarts once nobody has used the bot for a while (after ${t})`, restart_now: "Restart now", restart_later: "In 1 hour", restart_now_toast: "Restarting as soon as the running turns finish", restart_later_toast: "Postponed by 1 hour", restart_hint: "A merged change needs a restart. It waits until nobody has used the bot for a while, so it never restarts under you. ", pinned_group: "📌 Working on now", standing_group: "📡 Always here", status_filter: "Status:", status_all: "All", pin: "Pin", unpin: "Pinned",
     pin_up: "Move pin up", pin_down: "Move pin down", pin_first: "Move pin to top", pin_last: "Move pin to bottom",
-    pin_hint: "Pin as what you are working on now; pinned threads lead the work lists; Recent stays chronological (p)", capture_pin: "📌 Pin", capture_pin_hint: "Pin this request as what you are working on now (this one only)", hide_done_off: "✅ Showing done", hide_done_on: "✅ Done hidden",
+    pin_hint: "Pin as what you are working on now; pinned threads lead the work lists; Recent stays chronological (p)", capture_pin: "📌 Pin", capture_pin_hint: "Pin this request as what you are working on now (this one only)", hide_done_off: "✅ Hide done: off", hide_done_on: "✅ Hide done: on",
     hide_done_hint: "Hide or show finished items in every list (h)", hide_done_in_done: "The Done list and explicit searches for finished items always show them", context_hint: (d) => `Context window used by the last turn: ${d}`, due_over: "overdue", due_in: (x) => `in ${x}`, u_min: "m", u_hour: "h", u_day: "d", focus_ready: "can do now", ready_now: "Can do now", ready_wait: "Waiting", ready_hint: "Whether you can act on this now (click to switch). Dashed: the AI's guess", ready_yours: "Your call. New activity in the conversation hands it back to the AI", ready_back_ai: "Back to the AI's call", focus_from: (d) => `from ${d}`, ai_guess: "AI guess", ai_set: "set by AI", series: (n) => `×${n}`, series_hint: (n) => `${n} items share this title; Focus shows only the newest`,
     guide_title: "🧭 Your next move", guide_unblocks: "▶ Once you answer, the agent carries on", guide_open: "Open",
     guide_reasons: { overdue: "overdue", due_soon: "due within 24h", priority: "high priority", asked: "the agent asked you", review: "a deliverable to review", action: "a step only you can do", error: "the last turn failed" },
@@ -77,7 +77,7 @@ const I18N = {
     bp_model_other: "ほかのモデル名（Enter）", bp_default: "既定", bp_title_thread: "この会話のバックエンド",
     bp_title_default: "新しい会話の既定", bp_note_thread: "この会話の次のターンから切り替わります。",
     bp_note_default: "新しく始める会話はこの設定で動きます。会話ごとに選んだものが優先されます。", pause: "一時停止", stop: "停止", resume: "再開", first: "先に", later: "後回し",
-    single_key: "1文字のショートカット",
+    single_key: "1文字のショートカット", key_help: "キー一覧",
     freeze_list: "一覧の自動更新を停止", thaw_list: "一覧の自動更新を再開",
     paused: "一時停止中", pause_hint: "いまのターンを止めて一時停止の印を付けます。「再開」で続きから",
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
@@ -87,7 +87,7 @@ const I18N = {
     slots_hint: "いま実行中の数 / 同時に動かせる上限", slots_up: "同時に動かせる数を1つ増やす",
     slots_down: "同時に動かせる数を1つ減らす", slots_set: (n) => `同時実行の上限を ${n} にしました`, restart_idle: "通常受付中。実行中・結果送信中・順番待ちがすべてゼロで再起動", restart_waiting: "🔄 更新待ち", restart_draining: "🔄 実行中の処理が終わったら再起動します", restart_restarting: "🔄 再起動しています…", restart_after: (t) => `しばらく誰も使っていないときに再起動します（${t} 以降）`, restart_now: "今すぐ再起動", restart_later: "1時間後に", restart_now_toast: "実行中の処理が終わり次第、再起動します", restart_later_toast: "再起動を1時間延ばしました", restart_hint: "マージされた変更の反映に再起動が必要です。使っている最中には再起動せず、しばらく誰も使っていないときに行います。", pinned_group: "📌 いまやってる", standing_group: "📡 常設", status_filter: "ステータス：", status_all: "すべて", pin: "ピン留め", unpin: "ピン中",
     pin_up: "ピンを上へ移動", pin_down: "ピンを下へ移動", pin_first: "ピンを一番上へ移動", pin_last: "ピンを一番下へ移動",
-    pin_hint: "いまやってる目印。ピン留めは作業一覧の先頭に表示。「更新順」は日時順のままです（p）", capture_pin: "📌 ピン留め", capture_pin_hint: "この依頼を「いまやってる」としてピン留めします（この1件だけ）", hide_done_off: "✅ 完了も表示", hide_done_on: "✅ 完了を隠す中",
+    pin_hint: "いまやってる目印。ピン留めは作業一覧の先頭に表示。「更新順」は日時順のままです（p）", capture_pin: "📌 ピン留め", capture_pin_hint: "この依頼を「いまやってる」としてピン留めします（この1件だけ）", hide_done_off: "✅ 完了を隠す：オフ", hide_done_on: "✅ 完了を隠す：オン",
     hide_done_hint: "完了したタスクを全部の一覧で隠す／表示する（h）", hide_done_in_done: "「完了」一覧と完了を指定した検索では常に表示します", context_hint: (d) => `直近のターンで使ったコンテキスト：${d}`, due_over: "超過", due_in: (x) => `あと${x}`, u_min: "分", u_hour: "時間", u_day: "日", focus_ready: "今すぐできる", ready_now: "今できる", ready_wait: "待ち", ready_hint: "いま手を付けられるか（クリックで切り替え）。点線はAIの見立て", ready_yours: "あなたの判断。会話に新しい動きがあればAIの見立てに戻ります", ready_back_ai: "AIの見立てに戻す", focus_from: (d) => `${d}〜`, ai_guess: "AIの見立て", ai_set: "AIが推定", series: (n) => `×${n}`, series_hint: (n) => `同じ名前のスレッド${n}件を、いちばん新しいものにまとめています`,
     guide_title: "🧭 今やる一手", guide_unblocks: "▶ 返すとAIが続きを進めます", guide_open: "開く",
     guide_reasons: { overdue: "期限超過", due_soon: "24時間以内に期限", priority: "優先度が高い", asked: "AIが質問中", review: "成果物の確認待ち", action: "本人しかできない作業", error: "直前のターンが失敗" },
@@ -1727,12 +1727,17 @@ function showLogin() {
   // loaded again here; without it the button stays hidden until the page is reloaded.
   window.ConsoleAuth.showLogin(() => { window.ConsoleWorkspace.load(); window.ConsoleAnonymize.load(); return refresh(); });
 }
+const helpRows = () => T.help.map(([k, v]) => h("tr", {}, h("td", {}, h("kbd", { text: k })), h("td", { text: v })));
 function showHelp(show) {
   $("help").dataset.mode = "help";
   const help = $("help");
   help.hidden = !show;
-  if (show) help.replaceChildren(h("div", { class: "card" }, h("table", {},
-    T.help.map(([k, v]) => h("tr", {}, h("td", {}, h("kbd", { text: k })), h("td", { text: v }))))));
+  if (show) help.replaceChildren(h("div", { class: "card" }, h("table", {}, helpRows())));
+}
+function syncKeyHelp() {
+  $("single-key-label").textContent = T.single_key;
+  $("key-help-label").textContent = T.key_help;
+  $("key-help-table").replaceChildren(...helpRows());
 }
 
 // ---------------------------------------------------------------- wiring
@@ -1748,7 +1753,7 @@ function setLanguage(language) {
   const url = new URL(location.href);
   url.searchParams.set("lang", LANG);
   history.replaceState(null, "", url);
-  $("single-key-label").textContent = T.single_key;
+  syncKeyHelp();
   $("filter").placeholder = T.filter;
   $("capture-start-label").textContent = T.autostart;
   syncCapture();
@@ -1790,7 +1795,7 @@ function wire() {
   syncUpdates();
   $("language-select").value = LANG;
   $("language-select").addEventListener("change", e => setLanguage(e.target.value));
-  $("single-key-label").textContent = T.single_key;
+  syncKeyHelp();
   $("filter").placeholder = T.filter;
   window.ConsoleSearch?.wire();
   window.ConsoleFinder?.wire();

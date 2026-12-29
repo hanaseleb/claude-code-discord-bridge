@@ -119,7 +119,7 @@ window.ConsoleQuery = (() => {
     return terms.every((t) => t.test(item) !== t.neg);
   }
 
-  // Whether the query names finished items on purpose, so "✅ Done hidden" must not hide them.
+  // Whether the query names finished items on purpose, so "Hide done" must not hide them.
   const wantsDone = (q) => /(^|\s)(is:done|list:done|bucket:done|st(atus)?:([^\s]*,)?done)/i.test(q || "");
 
   return { parse, test, wantsDone };
