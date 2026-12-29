@@ -161,3 +161,14 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
     min-width: 44px;
   }
 }
+
+/* The 44px floor above enlarges boxes whose content was laid out for a smaller box: centre it,
+   and drop side padding so a wide emoji (iOS) fits instead of spilling out of 📎 / 🌙. */
+@media (max-width: 700px) {
+  .detail .d-ctx, .reply :is(.attach, .night) {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    white-space: nowrap;
+  }
+  .detail .d-ctx { align-self: center; }
+  .reply :is(.attach, .night) { padding: 0; }
+}
