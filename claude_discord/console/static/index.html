@@ -33,7 +33,9 @@
 <header id="usage" class="usage" aria-label="Backend usage" hidden></header>
 <div id="app" class="app">
   <nav id="nav" class="nav" aria-label="Views">
-    <div class="brand">Ebi AI Console</div>
+    <div class="brand"><span class="brand-name">Ebi AI Console</span>
+      <span id="lang-toggle" class="lang-toggle" role="group" aria-label="Language / 言語"><button type="button" data-lang="ja" lang="ja" aria-label="日本語">JA</button><button type="button" data-lang="en" lang="en" aria-label="English">EN</button></span>
+    </div>
     <button type="button" class="btn" id="list-updates" aria-controls="list"></button>
     <div id="nav-views"></div>
     <button type="button" class="btn" id="social-settings"></button>
@@ -42,9 +44,6 @@
       <span id="single-key-label"></span>
     </label>
     <details class="key-help"><summary id="key-help-label"></summary><table id="key-help-table"></table></details>
-    <label class="language-picker" for="language-select">🌐 日本語 / English
-      <select id="language-select"><option value="ja">日本語</option><option value="en">English</option></select>
-    </label>
   </nav>
   <main class="list-pane">
     <header class="list-head">

@@ -1749,6 +1749,7 @@ function setLanguage(language) {
   T = I18N[LANG];
   localStorage.setItem("lang", LANG);
   document.documentElement.lang = LANG;
+  syncLangToggle();
   syncUpdates();
   const url = new URL(location.href);
   url.searchParams.set("lang", LANG);
@@ -1765,6 +1766,9 @@ function setLanguage(language) {
   if ($("msgs")) $("msgs").scrollTop = messageScroll;
   window.dispatchEvent(new Event("console-language-change"));
   refresh();
+}
+function syncLangToggle() {
+  for (const b of $("lang-toggle").children) b.setAttribute("aria-pressed", String(b.dataset.lang === LANG));
 }
 function singleKeyDisabled(event) {
   return event.key.length === 1 && !$("single-key").checked;
@@ -1793,8 +1797,8 @@ function wire() {
   };
   window.ConsoleSocial.migrate();
   syncUpdates();
-  $("language-select").value = LANG;
-  $("language-select").addEventListener("change", e => setLanguage(e.target.value));
+  syncLangToggle();
+  $("lang-toggle").onclick = e => setLanguage(e.target.closest("button")?.dataset.lang);
   syncKeyHelp();
   $("filter").placeholder = T.filter;
   window.ConsoleSearch?.wire();
