@@ -63,7 +63,8 @@ runBrowser(async browser => {
     await page.locator('.review-image').click();
     await page.locator('.review-zoom').waitFor();
     await page.waitForFunction(() => document.querySelector('.review-zoom-img')?.complete);
-    assert.ok(await page.locator('.review-zoom-stage.is-fit').count(), 'opens fitted to the screen');
+    // The image can be complete before the load handler sets the initial fit.
+    await page.locator('.review-zoom-stage.is-fit').waitFor();
     const natural = await page.evaluate(() => document.querySelector('.review-zoom-img').naturalWidth);
     await page.locator('.review-zoom-in').click(); await page.locator('.review-zoom-in').click();
     await page.locator('.review-zoom-in').click(); await page.locator('.review-zoom-in').click();

@@ -46,7 +46,10 @@ test('Notes a thread changed', {timeout: 30000}, async t => {
   assert.equal(await pane.locator('.note-diff-line.del').first().innerText(), '-two');
   await pane.locator('.tnotes-open').first().click();
   await page.waitForFunction(() => location.hash === '#note/04_Knowledge/Idea.md');
+  // The hash changes before the viewer handles Escape.
+  await page.locator('#note-viewer').waitFor();
   await page.keyboard.press('Escape');
+  await page.locator('#note-viewer').waitFor({state: 'hidden'});
   // What has not reached the notes yet says so, and shows what is on its way (#2450).
   waiting = true;
   await page.evaluate(() => openItem('t2'));
