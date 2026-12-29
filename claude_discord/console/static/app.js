@@ -1052,7 +1052,6 @@ function headParts(item) {
     h("span", { class: "d-status", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
     title,
     h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: toggleMenu, text: "☰" }),
-    window.ConsoleQuickAsk.button(),
     window.ConsoleLinks.button(item),
     window.ConsoleZen.button(item),
     window.ConsoleSolo.button(item),
