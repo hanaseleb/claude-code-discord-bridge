@@ -17,6 +17,7 @@ const I18N = {
     bp_model_other: "other model, Enter", bp_default: "Default", bp_title_thread: "Backend for this conversation",
     bp_title_default: "Default for new conversations", bp_note_thread: "Applies from the next turn of this conversation.",
     bp_note_default: "New conversations start with this; a conversation's own choice wins.", pause: "Pause", stop: "Stop", resume: "Resume", first: "First", later: "Later",
+    single_key: "Single-key shortcuts",
     freeze_list: "Pause list updates", thaw_list: "Resume list updates",
     paused: "paused", pause_hint: "Stop this turn now and mark the thread paused; Resume carries on",
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
@@ -76,6 +77,7 @@ const I18N = {
     bp_model_other: "ほかのモデル名（Enter）", bp_default: "既定", bp_title_thread: "この会話のバックエンド",
     bp_title_default: "新しい会話の既定", bp_note_thread: "この会話の次のターンから切り替わります。",
     bp_note_default: "新しく始める会話はこの設定で動きます。会話ごとに選んだものが優先されます。", pause: "一時停止", stop: "停止", resume: "再開", first: "先に", later: "後回し",
+    single_key: "1文字のショートカット",
     freeze_list: "一覧の自動更新を停止", thaw_list: "一覧の自動更新を再開",
     paused: "一時停止中", pause_hint: "いまのターンを止めて一時停止の印を付けます。「再開」で続きから",
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
@@ -302,7 +304,6 @@ function syncBoardScope() {
   state.scopeQueued = true;
   setTimeout(() => { state.scopeQueued = false; refresh(); }, 0);
 }
-// The timer's refresh. Polling on while a slow server has not answered only adds work to it.
 // Pause only background board requests. Explicit edits and thread messages still work.
 let listPaused = false;
 function syncUpdates() {
@@ -311,6 +312,7 @@ function syncUpdates() {
 function backgroundRefresh() {
   if (!listPaused) return refresh(true);
 }
+// Do not stack up requests while a slow server has not answered.
 let pollStarted = 0;
 async function pollBoard() {
   if (pollStarted && Date.now() - pollStarted < POLL_GIVE_UP_MS) return;
@@ -793,6 +795,11 @@ function renderList() {
   document.querySelector(".list-pane").classList.toggle("board-view", window.ConsoleBoards.active());
   window.ConsoleBoards.paint();
   const list = $("list");
+  // A checkbox, disclosure or title can cause its own row to be rebuilt. Keep keyboard
+  // focus on that occurrence of the thread, even when the order changes.
+  const active = document.activeElement;
+  const focusedRow = active.closest("#list .row");
+  const control = focusedRow && [".bulk-check", "button.tw", "button.title"].find(s => active.matches(s));
   const left = list.querySelector(".kanban-track")?.scrollLeft || 0;
   const top = list.scrollTop;
   const edge = list.getBoundingClientRect().top;
@@ -824,6 +831,11 @@ function renderList() {
     } else { group = null; nodes.push(node); }
   }
   window.ConsoleSecretary.replaceContent(list, ...nodes);
+  if (control) {
+    const match = [...list.querySelectorAll(".row")].find(row =>
+      row.dataset.itemId === focusedRow.dataset.itemId && row.dataset.occurrence === focusedRow.dataset.occurrence);
+    match?.querySelector(control)?.focus({ preventScroll: true });
+  }
   if (left) list.querySelector(".kanban-track")?.scrollTo(left, 0);
   window.ConsoleBulk?.toolbar();
   const empty = $("empty");
@@ -917,6 +929,7 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
       if (window.ConsoleBulk?.click(event, item.id, rowKey)) return;
       // Open the row that was clicked; a child's detail links back to its parent.
       openItem(item.id);
+      if (event.detail === 0) $("msgs")?.focus({ preventScroll: true });
     },
   },
     h("span", {class:"row-select"}, window.ConsoleBulk?.checkbox(item,rowKey),
@@ -924,9 +937,9 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     h("div", { class: "main", style: depth ? { paddingLeft: `${family ? Math.min(depth - 1, 2) * 10 + 12 : depth * 18}px` } : null },
       h("div", { class: "row-heading" }, twisty,
         h("button", { class: "title", type: "button" },
-        family ? window.ConsoleFamily.roleTag(depth) : null,
-        state.selected === item.id ? h("span", {class:"selection-label",text: document.documentElement.lang === "ja" ? "▶ 選択中" : "▶ Selected"}) : null,
-        item.title || item.thread_name || item.id)),
+          family ? window.ConsoleFamily.roleTag(depth) : null,
+          state.selected === item.id ? h("span", {class:"selection-label",text: document.documentElement.lang === "ja" ? "▶ 選択中" : "▶ Selected"}) : null,
+          item.title || item.thread_name || item.id)),
       h("div", { class: "meta" }, ...meta),
       state.view === "focus" ? window.ConsoleFocus.note(item) : null,
       ...window.ConsoleBoards.chips(item),
@@ -1038,7 +1051,7 @@ function headParts(item) {
     window.ConsoleSolo.active() ? null : h("button", { class: "icon-btn d-close", "aria-label": "close", onclick: closeItem }),
     h("span", { class: "d-status", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
     title,
-    h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: () => $("nav").classList.toggle("open"), text: "☰" }),
+    h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: toggleMenu, text: "☰" }),
     window.ConsoleQuickAsk.button(),
     window.ConsoleLinks.button(item),
     window.ConsoleZen.button(item),
@@ -1461,7 +1474,9 @@ function closeItem() {
   if (window.ConsoleSolo.active()) return; // a popped-out window has nothing to go back to
   // Working through a queue, leaving a thread means "next one" (zen.js).
   if (window.ConsoleZen.onClose(state.open)) return;
+  const returnFocus = $("detail").contains(document.activeElement);
   markSeen(state.open); state.open = null; render();
+  if (returnFocus) $("list").querySelector(".row.sel button.title")?.focus();
 }
 // The change shows at once; a refusal puts it back (localchange.js).
 async function patch(id, changes, said = T.saved) {
@@ -1734,6 +1749,7 @@ function setLanguage(language) {
   const url = new URL(location.href);
   url.searchParams.set("lang", LANG);
   history.replaceState(null, "", url);
+  $("single-key-label").textContent = T.single_key;
   $("filter").placeholder = T.filter;
   $("capture-start-label").textContent = T.autostart;
   syncCapture();
@@ -1746,7 +1762,19 @@ function setLanguage(language) {
   window.dispatchEvent(new Event("console-language-change"));
   refresh();
 }
+function singleKeyDisabled(event) {
+  return event.key.length === 1 && !$("single-key").checked;
+}
+function toggleMenu(event) {
+  const open = $("nav").classList.toggle("open");
+  if (open && event.detail === 0) $("list-updates").focus();
+}
 function wire() {
+  $("single-key").checked = localStorage.getItem("singleKey") !== "off";
+  $("single-key").onchange = (event) => {
+    state.pendingG = false;
+    localStorage.setItem("singleKey", event.target.checked ? "on" : "off");
+  };
   $("list-updates").onclick = () => {
     listPaused = !listPaused;
     syncUpdates();
@@ -1763,6 +1791,7 @@ function wire() {
   syncUpdates();
   $("language-select").value = LANG;
   $("language-select").addEventListener("change", e => setLanguage(e.target.value));
+  $("single-key-label").textContent = T.single_key;
   $("filter").placeholder = T.filter;
   window.ConsoleSearch?.wire();
   window.ConsoleFinder?.wire();
@@ -1799,9 +1828,9 @@ function wire() {
   $("capture-input").addEventListener("keydown", (e) => {
     if (isSendKey(e)) { e.preventDefault(); submitCapture(); }
   });
-  $("nav-toggle").addEventListener("click", () => {
+  $("nav-toggle").addEventListener("click", (event) => {
     if (window.ConsoleNavFold?.header()) return;
-    $("nav").classList.toggle("open");
+    toggleMenu(event);
   });
   $("help").addEventListener("click", () => { if ($("help").dataset.mode !== "login") showHelp(false); });
 
@@ -1813,11 +1842,17 @@ function wire() {
     const typing = e.target.matches("input, textarea, select, [contenteditable]")
       || e.composedPath().some((n) => n.isContentEditable);
     if (e.key === "Escape") {
+      if ($("nav").classList.contains("open") && $("help").hidden) {
+        $("nav").classList.remove("open");
+        (document.querySelector(".detail-nav-toggle") || $("nav-toggle")).focus();
+        return;
+      }
       if (typing) { e.target.blur(); return; }
       if (!$("help").hidden) showHelp(false); else if (!window.ConsoleZen.escape()) closeItem();
       return;
     }
-    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.id === "msgs" && ["ArrowDown", "ArrowUp"].includes(e.key)) return;
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || singleKeyDisabled(e)) return;
     // A popped-out window has no list to move through: only "reply" and "help" apply.
     if (window.ConsoleSolo.active() && !["r", "?"].includes(e.key)) return;
     // Enter on a button or link presses it; it is not "open the selected row".
