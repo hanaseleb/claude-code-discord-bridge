@@ -134,9 +134,10 @@ window.ConsoleFluentIcons = (() => {
   function setEnabled(enabled) {
     if (enabled === active) return;
     active = enabled;
-    // Three icons are CSS-generated content, outside the text node walker.
+    // These icons are CSS-generated content, outside the text node walker.
     const style = document.documentElement.style;
-    for (const [name, key] of [["pin", "📌"], ["warning", "⚠"], ["search", "🔍"]]) {
+    for (const [name, key] of [["pin", "📌"], ["warning", "⚠"], ["search", "🔍"],
+      ["person", "👤"], ["bot", "🤖"]]) {
       const property = "--fluent-" + name;
       if (active) {
         const body = paths[key].map(d => `<path d="${d}"/>`).join("");

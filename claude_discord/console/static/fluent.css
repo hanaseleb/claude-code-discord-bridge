@@ -118,6 +118,18 @@
   border: var(--stroke) solid var(--line); background: var(--panel);
 }
 .preview-fluent .family-task.current { border-width: var(--stroke); border-left-width: var(--indicator); }
+/* Own messages lose the card and gain a yellow bar, so they differ by shape and not only colour. */
+.preview-fluent .msg.human {
+  background: transparent; border-color: transparent; border-left: 4px solid var(--me);
+  border-radius: 0 !important;
+}
+.preview-fluent .msg.human .who { color: var(--me); }
+.preview-fluent .msg:not(.activity) .who > span:first-child::before {
+  content: "" / ""; display: inline-block; width: 1.25em; height: 1.25em; margin-right: .25em;
+  vertical-align: -.3em; background: currentColor; mask: var(--fluent-bot) center / contain no-repeat;
+}
+.preview-fluent .msg.human .who > span:first-child::before { mask-image: var(--fluent-person); }
+
 .preview-fluent :is(.tag, .tag.started-auto, .pri, .selection-label, .dp-badge, .family-role, .thread-group .family-root .family-role) {
   background: transparent; outline: var(--stroke) solid currentColor; outline-offset: calc(-1 * var(--stroke));
   border-color: transparent;
@@ -148,6 +160,9 @@
     min-height: var(--target); min-width: var(--target);
   }
   .preview-fluent .capture #capture-send { min-height: var(--target); }
+  /* The taller target would leave the text at the top of these folded rows. */
+  .preview-fluent .ws-pane-summary { align-items: center; }
+  .preview-fluent .tnotes-summary { min-height: 0; padding-block: calc((var(--target) - 1.5em) / 2); }
   /* Keep the 44px hit area and draw a smaller mark in the list gutter. */
   .preview-fluent .row .bulk-check {
     appearance: none; width: var(--target); height: var(--target); margin: 0;
