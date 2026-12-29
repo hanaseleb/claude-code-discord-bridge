@@ -118,10 +118,13 @@ test('Fluent toggles in place and preserves status names, messages and newly dra
     return sample;
   });
   const original = await sample.evaluate(el => el.innerHTML);
-  const radius = await toggle.evaluate(el => getComputedStyle(el).borderRadius);
+  const close = page.locator('#devpreview-panel .btn').first();
+  const radius = await close.evaluate(el => getComputedStyle(el).borderRadius);
   await toggle.click();
   await page.waitForSelector('html.preview-fluent');
-  assert.equal(await toggle.evaluate(el => getComputedStyle(el).borderRadius), '0px');
+  assert.equal(await close.evaluate(el => getComputedStyle(el).borderRadius), '4px');
+  assert.equal(await page.locator('#capture-input').evaluate(el => getComputedStyle(el).borderRadius), '4px');
+  assert.equal(await toggle.evaluate(el => getComputedStyle(el).borderRadius), '10000px');
   const status = page.getByRole('img', {name: '作業中', includeHidden: true});
   assert.equal(await status.textContent(), '⚙️');
   assert.equal(await status.locator('svg[aria-hidden=true]').count(), 1);
@@ -138,7 +141,7 @@ test('Fluent toggles in place and preserves status names, messages and newly dra
   await sample.evaluate(el => el.lastChild.remove());
   await toggle.click();
   await page.waitForSelector('html:not(.preview-fluent)');
-  assert.equal(await toggle.evaluate(el => getComputedStyle(el).borderRadius), radius);
+  assert.equal(await close.evaluate(el => getComputedStyle(el).borderRadius), radius);
   assert.equal(await sample.evaluate(el => el.innerHTML), original);
   assert.equal(await page.locator('.fluent-text').count(), 0);
   assert.deepEqual(posts, [{enabled: true}, {enabled: false}]);

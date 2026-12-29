@@ -144,7 +144,7 @@ the variable the switch does not appear. See [Edit draw.io diagrams in the Conso
 ### Fluent 2 appearance (development preview)
 
 Turn on **Development preview → Fluent 2 appearance** to try a dark neutral palette,
-square corners and monochrome icons. A bar marks the selected row, an underline marks
+Fluent corner radii and monochrome icons. A bar marks the selected row, an underline marks
 active filters and italics indicate AI guesses. The layout stays the same. The switch is
 off by default. Its setting is saved on the server and takes effect without a reload.
 
