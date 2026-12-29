@@ -52,6 +52,19 @@ test('a press shows the ring, the change and the open request before any answer'
  assert.equal(await pin(page).getAttribute('aria-pressed'),'true');
 });
 
+const frames=page=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+
+test('the ring goes with a control that a press takes away, and stays on one that is still there',async t=>{
+ const wide=(await setup(t)).page;
+ await pin(wide).click();
+ await frames(wide);
+ assert.equal(await wide.locator('.press-ring').count(),1,'the pin is still under its ring');
+ const {page}=await setup(t,{viewport:{width:390,height:844}});
+ await page.locator('.d-close').click();
+ await frames(page);
+ assert.equal(await page.locator('.press-ring').count(),0,'no ring left over what took the closed pane’s place');
+});
+
 test('a refused change is put back and the failure stays, naming the action',async t=>{
  const {page,world}=await setup(t);
  const held=gate();world.onWrite=async()=>{await held.wait;return {status:500,body:{error:'disk is full'}};};
