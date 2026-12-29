@@ -123,6 +123,7 @@ if TYPE_CHECKING:
     from ..cogs.claude_chat import ClaudeChatCog
     from ..database.claims_repo import ClaimRepository
     from ..database.decision_repo import DecisionRequestRepository
+    from ..database.html_comment_repo import HtmlCommentRepository
     from ..database.ingest_repo import IngestResultRepository
     from ..database.lineage_repo import ThreadLineageRepository
     from ..database.lounge_repo import LoungeRepository
@@ -409,6 +410,7 @@ class ApiServer:
         transcripts_path: str | None = None,
         ingest_require_complete: bool | None = None,
         teams_vault_root: str | None = None,
+        html_comment_repo: HtmlCommentRepository | None = None,
     ) -> None:
         if host.lower() != "localhost":
             try:
@@ -448,6 +450,7 @@ class ApiServer:
         self.switch_repo = switch_repo
         # Review decks (ADR-0030): visual checks a thread asked a person to swipe through.
         self.review_repo = review_repo
+        self.html_comment_repo = html_comment_repo
         # Human-activity metering (GET /api/attention). Wired by
         # BridgeComponents.apply_to_api_server; 503 until then.
         self.attention_repo: HumanActivityRepository | None = None
