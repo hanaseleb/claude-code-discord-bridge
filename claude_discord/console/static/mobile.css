@@ -53,6 +53,10 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .live-slot { flex-shrink: 0; max-height: 25%; overflow: auto; }
   .keyboard-open .family-context p { font-size: 11px; }
   .keyboard-open .reply { padding-bottom: 4px; }
+  /* Answering a card with the keyboard up: the head, family list, notes and composer filled the
+     whole visible height, leaving the card's field no room at all. They step aside while it is typed in. */
+  .keyboard-open .detail:has(:is(#msgs, .d-side-core) :is(textarea, input:not([type=checkbox]):not([type=radio])):focus)
+    :is(.d-tabs, #d-family, #d-ws, #d-notes, .live-slot, form.reply) { display: none; }
   .nav { top: var(--mobile-top, 0px); bottom: auto; height: var(--mobile-height, 100dvh); }
   .nav button { min-height: 44px; }
   .nav .lang-toggle button { min-height: 36px; min-width: 44px; font-size: 14px; }
