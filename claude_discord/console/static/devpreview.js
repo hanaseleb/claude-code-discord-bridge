@@ -108,7 +108,8 @@ window.ConsoleDevPreview = (() => {
     return h("div", { class: "nav-devpreview" },
       h("button", { type: "button", class: "nav-page nav-devpreview-btn", onclick: show },
         h("span", { text: S().heading }),
-        h("span", { class: "dp-badge", text: known().some((f) => status[f.key].enabled) ? S().on : S().badge })));
+        // Whether a preview is on is read in the panel's switches; an "On" here looked permanent.
+        h("span", { class: "dp-badge", text: S().badge })));
   }
 
   async function show() {
