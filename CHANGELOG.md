@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Console text, control borders and keyboard focus rings are easier to see** on the dark
   background: text now has a contrast of at least 7:1 and control borders at least 3:1 in the
   checked screens. CI checks this in a browser. Contributed by @hanaseleb (#2678, #2675).
+- The Console gives thread titles and row actions separate keyboard controls, names status
+  icons for screen readers, and makes text, input borders and keyboard focus easier to see.
+  Phone controls have larger tap targets. **Pause list updates** in the menu keeps incoming
+  changes from moving the list while you read (#2659).
+
 - **A thread keeps its project when one shell line holds several commands**: a line such as
   `git add 02_Contexts/A/B; sed -n 3p 02_Contexts/A/B/log.md` was read as one long folder name, so
   the thread was filed under the parent context `A` instead of the project `A/B`.

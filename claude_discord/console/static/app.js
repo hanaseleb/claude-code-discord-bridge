@@ -981,7 +981,7 @@ function renderDetail() {
 
 function buildDetail(pane, item, key) {
   pane.dataset.item = key;
-  const msgs = h("div", { class: "msgs", id: "msgs", onscroll: updateJump });
+  const msgs = h("div", { class: "msgs", id: "msgs", tabindex: "0", onscroll: updateJump });
   const jump = h("button", { class: "jump", id: "jump", type: "button", hidden: true,
     onclick: () => { msgs.scrollTop = msgs.scrollHeight; updateJump(); } });
   const main = [

@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { launchBrowser } = require('./console_browser.cjs');
+const { routeConsole } = require('./console_static.cjs');
 const { visitScreens } = require('../scripts/readme_screenshots.cjs');
 
 // One module per independently reversible change. Run all rules in one pass per fixture.
@@ -38,4 +39,42 @@ test('README Focus, Tree and phone pass Console accessibility checks', async t =
       }
     });
   }
+});
+
+test('pause ignores a late poll and reconnect, resume fetches the latest list', async t => {
+  const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
+  const page = await browser.newPage({ locale: 'en-US' });
+  let count = 0;
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await routeConsole(page, async (route, {pathname}) => {
+    let data = {};
+    if (pathname.endsWith('/board')) {
+      const title = 'Task ' + ++count;
+      if (count === 2) await held;
+      data = { items: [{id:'t1', thread_id:'1', title, status:'waiting', bucket:'me', priority:2}] };
+    }
+    await route.fulfill({ json: data });
+  });
+  await page.goto('http://console.test/#me');
+  const title = page.locator('.row .title').first();
+  await title.waitFor();
+  const request = page.waitForRequest(r => new URL(r.url()).pathname.endsWith('/board'));
+  const pending = page.evaluate(() => pollBoard());
+  await request;
+  const pause = page.locator('#list-updates');
+  await pause.press('Enter');
+  release();
+  await pending;
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event('console:reconnected'));
+    await pollBoard();
+  });
+  assert.equal(count, 2);
+  assert.match(await title.innerText(), /Task 1/);
+  await pause.press('Space');
+  await page.locator('.row .title', {hasText:'Task 3'}).first().waitFor();
+  await page.getByRole('img', {name:'waiting for you'}).first().waitFor();
+  await title.press('Enter');
+  await page.locator('#reply').waitFor();
 });
