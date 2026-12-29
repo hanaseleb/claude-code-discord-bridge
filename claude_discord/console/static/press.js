@@ -71,6 +71,27 @@ window.ConsolePress = (() => {
     Object.assign(el.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
     overlay(el);
     setTimeout(() => el.remove(), RING_MS);
+    // A press that closes a pane or scrolls takes the control away; the ring must not stay on what took its place.
+    const watch = () => {
+      if (!el.isConnected) return;
+      if (stillThere(target, box)) requestAnimationFrame(watch); else el.remove();
+    };
+    requestAnimationFrame(watch);
+  }
+  // Only the corner: a label may change its width on press ("Pin" → "Pinned").
+  const near = (a, b) => Math.abs(a.left - b.left) < 2 && Math.abs(a.top - b.top) < 2;
+  const within = (a, b) => [...a.classList].every((c) => b.classList.contains(c));
+  function stillThere(target, box) {
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    if (!hit) return false;
+    if (target.contains(hit)) return near(target.getBoundingClientRect(), box);
+    // A redraw replaces the node with the same control, maybe with a state class more or less;
+    // a different control that happens to sit there (the menu button under a closed pane's ←) is not it.
+    const twin = hit.closest(PRESSABLE);
+    // Without classes there is nothing to tell two controls apart, so the ring goes.
+    return Boolean(twin) && twin.tagName === target.tagName && target.classList.length > 0
+      && (within(twin, target) || within(target, twin))
+      && near(twin.getBoundingClientRect(), box);
   }
 
   // ------------------------------------------------------------ what was pressed last
