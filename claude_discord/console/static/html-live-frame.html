@@ -49,6 +49,7 @@ function loadPage(event) {
       typeof data.html !== "string" || typeof data.overlay !== "string") return;
   window.removeEventListener("message", loadPage);
   document.getElementById("page").srcdoc = insert_overlay(data.html, data.overlay);
+  window.parent.postMessage({ type: "loaded" }, "*");
 }
 window.addEventListener("message", loadPage);
 </script>

@@ -64,7 +64,7 @@ window.ConsoleHtmlComments = (() => {
     const thread = owner(path);
     if (!enabled() || !thread) return;
     const cards = new Map();
-    let frame, ready = false, mode = "text", ratio = 0, restore, timer, revision = "", writes = 0;
+    let frame, acknowledge, ready = false, mode = "text", ratio = 0, restore, timer, revision = "", writes = 0;
     const inner = () => frame?.contentWindow?.frames[0];
     const send = data => inner()?.postMessage(data, "*");
     const stage = h("div", { class: "hc-stage" });
@@ -101,7 +101,8 @@ window.ConsoleHtmlComments = (() => {
 
     function editor(container, id, anchor) {
       const label = id ? tr("返信", "Reply") : tr("コメント", "Comment");
-      const box = h("textarea", { rows: id ? 2 : 4, placeholder: label, "aria-label": label });
+      // Generic recovery cannot restore the selected anchor or reopen this dialog.
+      const box = h("textarea", { "data-ephemeral": "", name: "hc:" + path + ":" + (id || ""), rows: id ? 2 : 4, placeholder: label, "aria-label": label });
       const submit = btn(tr("送信", "Send"), submitBody);
       const actions = h("div", { class: "hc-actions" }, id ? null : btn(tr("キャンセル", "Cancel"), cancel), submit);
       container.append(box, actions);
@@ -184,7 +185,12 @@ window.ConsoleHtmlComments = (() => {
     }
 
     function receive({ source, data }) {
-      if (!dialog.open || !source || source !== inner() || !data) return;
+      if (!dialog.open || !source || !data) return;
+      if (source === frame?.contentWindow && data.type === "loaded") {
+        acknowledge?.(true);
+        return;
+      }
+      if (source !== inner()) return;
       switch (data.type) {
         case "ready":
           if (ready) return;
@@ -253,12 +259,38 @@ window.ConsoleHtmlComments = (() => {
       }
       if (!dialog.open) return;
       ready = false;
-      // The outer loader accepts a single load. Retire both frames on every revision.
-      frame = h("iframe", { title: name, sandbox: "allow-scripts", src: "/static/html-live-frame.html" });
-      frame.addEventListener("load", () => {
-        frame.contentWindow?.postMessage({ action: "load", html, overlay: script }, "*");
-      }, { once: true });
-      stage.replaceChildren(frame);
+      // Wait for the loader to accept srcdoc, independently of slow document scripts.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const loader = h("iframe", { title: name, sandbox: "allow-scripts", src: "/static/html-live-frame.html" });
+        frame = loader;
+        const accepted = await new Promise(resolve => {
+          let timeout = setTimeout(() => finish(false), 15000);
+          function finish(ok) {
+            clearTimeout(timeout);
+            acknowledge = null;
+            resolve(ok);
+          }
+          acknowledge = finish;
+          loader.addEventListener("load", () => {
+            if (!dialog.open || loader !== frame || !acknowledge) return;
+            clearTimeout(timeout);
+            timeout = setTimeout(() => finish(false), 1500);
+            loader.contentWindow.postMessage({ action: "load", html, overlay: script }, "*");
+          }, { once: true });
+          stage.replaceChildren(loader);
+        });
+        if (!dialog.open) return false;
+        if (accepted) return true;
+      }
+      frame = null;
+      stage.replaceChildren(h("div", { class: "hc-error", role: "alert",
+        text: tr("HTMLを読み込めませんでした", "Could not load HTML") }),
+        btn(tr("再試行", "Retry"), () => {
+          stage.replaceChildren();
+          revision = "";
+          poll();
+        }));
+      return false;
     }
 
     async function poll() {
@@ -270,7 +302,7 @@ window.ConsoleHtmlComments = (() => {
         if (version === writes) for (const comment of data.comments) changed = update(comment) || changed;
         if (typeof data.html === "string") {
           const script = await (overlay ||= loadOverlay().catch(err => { overlay = null; throw err; }));
-          await replace(data.html, script);
+          if (!await replace(data.html, script)) return;
           revision = data.revision;
         } else if (changed) highlight();
       } catch (err) { error.textContent = err.message; }
@@ -285,7 +317,11 @@ window.ConsoleHtmlComments = (() => {
         else cancel();
       }
     });
+    const unregister = window.ConsoleNet.busy(() =>
+      Array.from(dialog.querySelectorAll("textarea")).some(box => box.value.length > 0));
     dialog.addEventListener("close", () => {
+      unregister();
+      acknowledge?.(false);
       clearTimeout(timer);
       window.removeEventListener("message", receive);
       dialog.remove();
