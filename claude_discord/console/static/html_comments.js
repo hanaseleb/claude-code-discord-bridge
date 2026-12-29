@@ -5,7 +5,7 @@ window.ConsoleHtmlComments = (() => {
   const tr = (jp, en) => document.documentElement.lang === "ja" ? jp : en;
   const btn = (text, onclick) => h("button", { type: "button", class: "btn", text, onclick });
   const endpoint = "/html-comments";
-  let settings, overlay;
+  let settings;
 
   function owner(path) {
     const match = typeof path === "string" && /^\/console\/api\/files\/([1-9]\d{0,18})\/[0-9a-f]{32}\/([^/?#]+)$/.exec(path);
@@ -54,18 +54,12 @@ window.ConsoleHtmlComments = (() => {
   const quote = a => h("blockquote", { text: a.kind === "text"
     ? [...a.exact].slice(0, 200).join("") : "<" + a.tag + "> " + a.text });
 
-  async function loadOverlay() {
-    const response = await fetch("/static/html_overlay.js", { credentials: "same-origin" });
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    return response.text();
-  }
-
   function open(path, name) {
     const thread = owner(path);
     if (!enabled() || !thread) return;
     const cards = new Map();
     let frame, acknowledge, ready = false, mode = "text", ratio = 0, restore, timer, revision = "", writes = 0;
-    const inner = () => frame?.contentWindow?.frames[0];
+    const inner = () => frame?.contentWindow;
     const send = data => inner()?.postMessage(data, "*");
     const stage = h("div", { class: "hc-stage" });
     const lost = h("h3", { text: tr("場所が分からなくなったコメント", "Lost their place"), hidden: true });
@@ -201,15 +195,12 @@ window.ConsoleHtmlComments = (() => {
 
     function receive({ source, data }) {
       if (!dialog.open || !source || !data) return;
-      if (source === frame?.contentWindow && data.type === "loaded") {
-        acknowledge?.(true);
-        return;
-      }
       if (source !== inner()) return;
       switch (data.type) {
         case "ready":
           if (ready) return;
           ready = true;
+          acknowledge?.(true);
           send({ action: "scroll", ratio });
           setMode(mode);
           highlight();
@@ -263,7 +254,8 @@ window.ConsoleHtmlComments = (() => {
       }
     }
 
-    async function replace(html, script) {
+    // One frame loaded by URL: iOS Safari left a srcdoc frame nested in a sandboxed frame blank.
+    async function replace(next) {
       if (ready) {
         ratio = await new Promise(resolve => {
           const fallback = setTimeout(() => resolve(ratio), 400);
@@ -274,9 +266,10 @@ window.ConsoleHtmlComments = (() => {
       }
       if (!dialog.open) return;
       ready = false;
-      // Wait for the loader to accept srcdoc, independently of slow document scripts.
+      const src = "/console/api" + endpoint + "/view?" + new URLSearchParams({ path, rev: next });
+      // The overlay reports ready on the document's load; an error page never does.
       for (let attempt = 0; attempt < 2; attempt++) {
-        const loader = h("iframe", { title: name, sandbox: "allow-scripts", src: "/static/html-live-frame.html" });
+        const loader = h("iframe", { title: name, sandbox: "allow-scripts", src });
         frame = loader;
         const accepted = await new Promise(resolve => {
           let timeout = setTimeout(() => finish(false), 15000);
@@ -290,7 +283,6 @@ window.ConsoleHtmlComments = (() => {
             if (!dialog.open || loader !== frame || !acknowledge) return;
             clearTimeout(timeout);
             timeout = setTimeout(() => finish(false), 1500);
-            loader.contentWindow.postMessage({ action: "load", html, overlay: script }, "*");
           }, { once: true });
           stage.replaceChildren(loader);
         });
@@ -317,8 +309,7 @@ window.ConsoleHtmlComments = (() => {
         let changed = false;
         if (version === writes) for (const comment of data.comments) changed = update(comment) || changed;
         if (typeof data.html === "string") {
-          const script = await (overlay ||= loadOverlay().catch(err => { overlay = null; throw err; }));
-          if (!await replace(data.html, script)) return;
+          if (!await replace(data.revision)) return;
           revision = data.revision;
         } else if (changed) highlight();
       } catch (err) { error.textContent = err.message; }

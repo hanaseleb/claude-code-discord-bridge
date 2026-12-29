@@ -50,9 +50,15 @@ do not fit stay unchanged and may appear broken.
 ## What scripts can do
 
 The [scripted frame](adr/0057-scripted-frame-for-html-comments.md) allows inline scripts
-and dynamic evaluation for interactive reports. Its two sandbox layers deny access to
-the Console DOM and storage. Fetch, WebSockets, form submissions, nested external pages
-and popups are blocked. A popup could send document text in a URL after a click.
+and dynamic evaluation for interactive reports. The document loads by URL into one frame
+that is sandboxed twice, by the frame's `sandbox` attribute and by its response header.
+Neither grants same-origin access, so scripts cannot reach the Console DOM or storage.
+Fetch, WebSockets, form submissions, nested external pages and popups are blocked. The
+Console's own `frame-src` stops the frame from navigating to another site, except the
+draw.io origin when `CONSOLE_DRAWIO_ORIGIN` is set. The frame can still navigate to a
+Console URL, which sends a GET, and WebKit includes the sign-in cookie. The frame request
+authenticates with the sign-in cookie, so a browser signed in only with an API token
+shows "Could not load HTML". A popup could send document text in a URL after a click.
 Features that depend on storage or opening links may fail. A runaway script can freeze
 the tab.
 
