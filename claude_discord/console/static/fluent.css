@@ -92,7 +92,10 @@
 .preview-fluent .switch-toggle.on { background: var(--brand); color: var(--text); }
 .preview-fluent .dp-warn { border: var(--stroke) solid var(--me); background: transparent; }
 .preview-fluent :is(.sec-detail, .sec-controls-below) { border-color: var(--line); border-top-style: solid; }
-.preview-fluent :is(.btn, .filter, select, .reply textarea, .capture #capture-input, .detail input[type=text]) {
+/* Split by specificity: one :is() with an id in it outranked every .btn rule below and the goal
+   page's highlighted action, which kept its dark text on this dark fill. */
+.preview-fluent :is(.btn, .filter, select), .preview-fluent :is(.reply textarea, .detail input[type=text]),
+.preview-fluent :is(.capture #capture-input, #capture-goal) {
   background: var(--panel); border: var(--stroke) solid var(--control);
 }
 .preview-fluent .btn:hover { background: var(--raise); border-color: var(--dim); }
