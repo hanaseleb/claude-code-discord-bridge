@@ -1,0 +1,211 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const {existsSync} = require('node:fs');
+const path = require('node:path');
+const {launchBrowser} = require('./console_browser.cjs');
+const {staticAsset} = require('./console_static.cjs');
+
+const engines = process.env.CONSOLE_TEST_ALL_ENGINES === '1'
+  ? ['chromium', 'firefox', 'webkit'] : ['chromium'];
+async function launchEngine(t, engine) {
+  if (engine === 'chromium') return launchBrowser(t);
+  const browser = await require('playwright')[engine].launch();
+  t.after(() => browser.close());
+  return browser;
+}
+
+const root = path.resolve(__dirname, '..');
+const python = path.join(root, '.venv/bin/python');
+const frameHeaders = JSON.parse(execFileSync(existsSync(python) ? python : 'python3', [
+  '-c', 'import json; from claude_discord.console.server import _HTML_LIVE_FRAME_HEADERS; print(json.dumps(_HTML_LIVE_FRAME_HEADERS))',
+], {cwd: root}));
+
+async function openDocument(browser, html, {fallback = false} = {}) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  if (fallback) await page.addInitScript(() => Object.defineProperty(CSS, 'highlights', {value:undefined}));
+  const hits = [];
+  const origin = 'http://console.test';
+  await page.context().route('**/*', route => {
+    const url = route.request().url();
+    if (url === origin + '/') return route.fulfill({
+      contentType: 'text/html', headers: {'Set-Cookie': 'session=secret; SameSite=Strict'},
+      body: `<!doctype html><iframe style="width:640px;height:380px" src="/static/html-live-frame.html"></iframe>
+        <script>window.events = []; onmessage = e => events.push(e.data)</script>`,
+    });
+    if (url === origin + '/static/html-live-frame.html') {
+      return route.fulfill({...staticAsset('/static/html-live-frame.html'), headers: frameHeaders});
+    }
+    if (url.startsWith('https://cdn.jsdelivr.net/')) return route.continue();
+    hits.push(url);
+    return route.abort();
+  });
+  await page.goto(origin);
+  const overlay = staticAsset('/static/html_overlay.js').body.toString();
+  await page.evaluate(data => frames[0].postMessage(data, '*'), {action: 'load', html, overlay});
+  async function receive(type) {
+    await page.waitForFunction(type => events.some(e => e.type === type), type);
+    return page.evaluate(type => events.splice(events.findIndex(e => e.type === type), 1)[0], type);
+  }
+  const send = data => page.evaluate(data => frames[0].frames[0].postMessage(data, '*'), data);
+  await receive('ready');
+  const frame = page.mainFrame().childFrames()[0].childFrames()[0];
+  return {frame, page, hits, send, receive};
+}
+
+for (const engine of engines) {
+  test(engine + ' draws a Chart.js graph from an allowed CDN', async t => {
+    const browser = await launchEngine(t, engine);
+    const url = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
+    const {frame} = await openDocument(browser, '<!doctype html><canvas width="300" height="150"></canvas>');
+    const loaded = await frame.evaluate(src => new Promise(resolve => {
+      const script = document.createElement('script');
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      script.src = src;
+      document.head.append(script);
+      setTimeout(() => resolve(false), 8000);
+    }), url);
+    if (!loaded) {
+      // Distinguish an unreachable CDN from a regression in the sandbox policy.
+      const probe = await browser.newPage();
+      const response = await probe.goto(url, {timeout:8000}).catch(() => null);
+      if (!response?.ok()) return t.skip('Chart.js CDN unreachable');
+      assert.fail('Chart.js did not load inside the live frame');
+    }
+    assert.ok(await frame.evaluate(() => {
+      const canvas = document.querySelector('canvas');
+      new Chart(canvas, {type:'bar', data:{labels:['a','b'], datasets:[{data:[1,2]}]},
+        options:{animation:false, responsive:false}});
+      return canvas.getContext('2d').getImageData(0, 0, 300, 150).data.some(value => value);
+    }));
+  });
+
+  test(engine + ' live frame isolates scripted documents', async t => {
+    const browser = await launchEngine(t, engine);
+    const {frame, page, hits, receive} = await openDocument(browser, `<!doctype html>
+      <form action="http://console.test/submit" method="post"></form><button>Try</button>
+      <script>
+      const blocked = fn => { try { return !fn() } catch { return true } };
+      document.querySelector('button').onclick = async () => {
+        const result = [blocked(() => parent.document), blocked(() => top.document),
+          blocked(() => document.cookie), blocked(() => localStorage),
+          blocked(() => open('https://example.com/popup')),
+          blocked(() => top.location.href = 'http://console.test/exit')];
+        document.forms[0].submit();
+        const attempts = await Promise.allSettled([
+          fetch('http://console.test/api', {credentials:'include'}),
+          fetch('http://console.test/api', {method:'POST',headers:{'X-Console-Request':'1'}}),
+          fetch('https://example.com/'),
+          new Promise((ok, fail) => {
+            const socket = new WebSocket('wss://example.com/');
+            socket.onopen = ok; socket.onerror = fail;
+          }),
+          new Promise((ok, fail) => {
+            const image = new Image();
+            image.onload = ok; image.onerror = fail; image.src = 'https://example.com/beacon';
+          }),
+        ]);
+        top.postMessage({type:'report', result, attempts:attempts.map(x => x.status)}, '*');
+      };
+      </script>`);
+    await frame.click('button');
+    const report = await receive('report');
+    assert.deepEqual(report.result, Array(6).fill(true));
+    assert.deepEqual(report.attempts, Array(5).fill('rejected'));
+    assert.equal(page.context().pages().length, 1);
+    assert.equal(page.url(), 'http://console.test/');
+    assert.deepEqual(hits, []);
+  });
+
+  test(engine + ' cross-node quote survives page overrides and rewrites', async t => {
+    const browser = await launchEngine(t, engine);
+    const {frame, receive, send} = await openDocument(browser, `<!doctype html><html><head>
+      <script>
+        window.parent = null;
+        window.postMessage = window.addEventListener = window.getSelection = () => null;
+      </script></head><body><p>Same. A</p><p id="target">Sa<b>me.</b> B</p><p>Same. C</p>`);
+    assert.equal(await frame.evaluate(() => document.compatMode), 'CSS1Compat');
+    await frame.evaluate(() => {
+      const p = document.querySelector('#target');
+      document.getSelection().setBaseAndExtent(p.firstChild, 0, p.querySelector('b').firstChild, 3);
+      document.dispatchEvent(new MouseEvent('mouseup', {bubbles: true}));
+      document.getSelection().removeAllRanges();
+      document.body.prepend('a completely new section');
+    });
+    const {anchor} = await receive('select');
+    assert.deepEqual(anchor, {kind:'text', exact:'Same.', prefix:'Same. A', suffix:' BSame. C', start:7});
+    await send({action:'anchors', comments:[
+      {id:'a', status:'needs_agent', anchor},
+      {id:'b', status:'resolved', anchor:{...anchor, exact:'removed'}},
+    ]});
+    assert.deepEqual(await receive('placed'), {type:'placed', found:['a'], missing:['b']});
+    assert.ok(await frame.evaluate(() => {
+      if (!CSS.highlights || !window.Highlight) return true;
+      const [range] = CSS.highlights.get('console-needs_agent');
+      return range.toString() === 'Same.' && range.commonAncestorContainer.id === 'target';
+    }));
+    await frame.click('#target b');
+    assert.equal((await receive('focus')).id, 'a');
+  });
+
+  test(engine + ' renders fallback boxes without changing the body', async t => {
+    const browser = await launchEngine(t, engine);
+    const {frame, send, receive, page} = await openDocument(browser,
+      '<!doctype html><p>Fallback</p>', {fallback:true});
+    const before = await page.screenshot();
+    await send({action:'anchors', comments:[{id:'f', status:'needs_person',
+      anchor:{kind:'text', exact:'Fallback', start:0}}]});
+    assert.deepEqual((await receive('placed')).found, ['f']);
+    assert.equal(await frame.evaluate(() => document.body.innerHTML), '<p>Fallback</p>');
+    assert.notDeepEqual(await page.screenshot(), before);
+    await send({action:'anchors', comments:[]});
+    await receive('placed');
+    assert.deepEqual(await page.screenshot(), before);
+  });
+
+  test(engine + ' relocates a moved row only when its text is unique', async t => {
+    const browser = await launchEngine(t, engine);
+    const {frame, send, receive} = await openDocument(browser,
+      '<!doctype html><ul><li>First</li><li>Target</li></ul>');
+    await send({action:'mode', mode:'pick'});
+    await frame.click('li:last-child');
+    const {anchor} = await receive('pick');
+    const anchors = {action:'anchors', comments:[{id:'row', status:'needs_agent', anchor}]};
+    await frame.evaluate(() => document.querySelector('ul').insertAdjacentHTML('afterbegin', '<li>Inserted</li>'));
+    await send(anchors);
+    assert.deepEqual((await receive('placed')).found, ['row']);
+    await frame.click('li:last-child');
+    assert.equal((await receive('focus')).id, 'row');
+    await frame.evaluate(() => document.querySelector('ul').insertAdjacentHTML('beforeend', '<li>Target</li>'));
+    await send(anchors);
+    assert.deepEqual((await receive('placed')).missing, ['row']);
+  });
+
+  test(engine + ' pick, cancel, place and scroll to an element', async t => {
+    const browser = await launchEngine(t, engine);
+    const {frame, send, receive} = await openDocument(browser,
+      '<!doctype html><div style="height:1200px"></div><button id="a:b">Chart</button>');
+    await send({action:'mode', mode:'pick'});
+    await frame.press('button', 'Escape');
+    await receive('cancel');
+    await send({action:'mode', mode:'pick'});
+    await frame.hover('button');
+    await frame.click('button');
+    const {anchor} = await receive('pick');
+    assert.equal(anchor.kind, 'element');
+    assert.equal(anchor.text, 'Chart');
+    assert.equal(anchor.box.length, 4);
+    assert.ok(anchor.box.every(n => n >= 0 && n <= 1));
+    await frame.evaluate(() => { document.body.prepend(document.createElement('button')); scrollTo(0, 0); });
+    await send({action:'anchors', comments:[{id:'e', status:'resolved', anchor}]});
+    assert.deepEqual((await receive('placed')).found, ['e']);
+    await send({action:'scroll', id:'e'});
+    await frame.waitForFunction(() => scrollY > 700);
+    await send({action:'getScroll'});
+    assert.ok((await receive('scroll')).ratio > 0.95);
+    await send({action:'scroll', ratio:0.4});
+    await frame.waitForFunction(() => Math.abs(scrollY / (document.documentElement.scrollHeight - innerHeight) - 0.4) < 0.01);
+  });
+}
