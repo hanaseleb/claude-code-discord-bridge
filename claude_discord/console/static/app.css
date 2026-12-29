@@ -669,7 +669,21 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .nav .nav-about { color: var(--dim); }
 .nav .nav-settings-caret::before { content: "▸"; color: var(--text); font-size: 20px; line-height: 1; }
 .nav .nav-settings-toggle[aria-expanded="true"] .nav-settings-caret::before { content: "▾"; }
-.nav .nav-settings-body { padding-left: 8px; }
+.nav .nav-settings-body { padding-left: 8px; display: flex; flex-direction: column; gap: 2px; }
+.nav .nav-settings-head { color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 12px 10px 2px; }
+.nav .nav-settings-body > .nav-settings-head:first-child { padding-top: 4px; }
+/* Every setting is one plain row: the same size, colour and spacing, no box around some and not others. */
+.nav .nav-settings-body .sep { display: none; }
+.nav .nav-settings-body :is(.nav-backend, .nav-automation, #list-updates, .nav-devpreview-btn, #social-settings, .nav-auth, .nav-about) {
+  border: 0 !important; background: none; margin: 0; padding: 7px 10px; border-radius: 6px; font-size: inherit; }
+.nav .nav-settings-body :is(.nav-backend, .nav-automation, #list-updates:not(.paused), #social-settings, .nav-auth, .nav-about) { color: var(--text); }
+.nav .nav-settings-body :is(.nav-backend, .nav-automation, #list-updates, .nav-devpreview-btn, #social-settings, .nav-auth, .nav-about):hover { background: var(--raise); }
+.nav .nav-settings-body .slots { padding: 7px 10px; font-size: inherit; color: var(--text); }
+.nav .nav-settings-body .shortcut-setting { padding: 7px 10px; font-size: inherit; gap: 10px; }
+/* The whole row is the label, so it is the touch target; the box itself stays the size of the icons beside it. */
+.nav .nav-settings-body .shortcut-setting input { width: 20px; height: 20px; min-width: 0; min-height: 0; flex: none; }
+.nav .nav-settings-body .nav-notify { margin: 0; }
+.nav .nav-settings-body .key-help { padding: 0 10px; }
 
 .kanban-track { display: flex; align-items: flex-start; overflow-x: auto; gap: 12px;
   padding: 12px; scroll-padding-inline: 12px; }
