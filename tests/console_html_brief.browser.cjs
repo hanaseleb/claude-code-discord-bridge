@@ -1,7 +1,7 @@
 // The reply-side 📄 opens a panel with one row of buttons per blank that lists its options
 // (［A／B］ or [A / B]); Insert fills the box with the picks, the thread's project in place of
 // {{project}}, the first blank left selected, and sends nothing. A template without such blanks
-// goes in straight away. It fits beside 🌙 and Send; on a phone 📄 is hidden.
+// goes in straight away. It fits beside 🌙 and Send; on a phone 📎 🌙 📄 and Send form a 2×2 block.
 // NODE_PATH=<playwright node_modules> node --test tests/console_html_brief.browser.cjs
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -116,13 +116,16 @@ test('a replaced template without choices goes in at once; its own choices get b
   assert.equal(await other.box.inputValue(), '形式：スライド風\n\n締め：なし\n');
 });
 
-test('on a phone 📄 is hidden, the reply box keeps its width and the panel still fits', {timeout: 30000}, async (t) => {
+test('on a phone 📎 🌙 📄 and Send sit right of the reply box in two rows, and the panel still fits', {timeout: 30000}, async (t) => {
   const {page, box, button, pop} = await openThread(t, {width: 390});
-  assert.equal(await button.isVisible(), false, '📄 is not shown on a phone');
-  const width = async () => box.evaluate((el) => el.getBoundingClientRect().width);
-  const shown = await width();
-  await page.addStyleTag({content: '.reply-side .html-brief { display: inline-flex !important; }'});
-  assert.ok(shown > await width(), 'hiding 📄 gives the reply box its width back');
+  assert.equal(await button.isVisible(), true, '📄 is shown on a phone');
+  const rect = (sel) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().toJSON());
+  const reply = await rect('#reply');
+  assert.ok(reply.width >= 200, `the reply box keeps a usable width (${reply.width}px)`);
+  const parts = await Promise.all(['.reply-side .attach', '.reply-side .night', '.reply-side .html-brief',
+    '.reply button[type="submit"]'].map(rect));
+  for (const r of parts) assert.ok(r.left >= reply.right, 'every control is right of the reply box');
+  assert.equal(new Set(parts.map((r) => Math.round(r.top))).size, 2, 'the four controls take two rows');
   await button.click();
   await pop.waitFor();
   await inside(pop, 390);
