@@ -61,7 +61,6 @@ button { cursor: pointer; }
   cursor: col-resize; touch-action: none; }
 .col-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; transition: background .1s; }
 .col-resize:hover::after, .col-resize:focus-visible::after, .app.resizing .col-resize::after { background: var(--accent); }
-.col-resize:focus-visible { outline: none; }
 .col-resize-nav { left: var(--nav-col); }
 .col-resize-detail { left: calc(100% - var(--detail-col)); }
 .app.no-detail .col-resize-detail { display: none; }
@@ -72,6 +71,7 @@ button { cursor: pointer; }
 /* At the bottom of the menu since ADR-0036: chosen once, rarely changed. */
 .language-picker { display: flex; flex-direction: column; gap: 6px; padding: 12px 10px; margin-top: 12px;
   border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); }
+.shortcut-setting { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; }
 .language-picker select { width: 100%; min-height: 32px; }
 .nav button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px;
   background: none; border: 0; border-radius: 6px; padding: 7px 10px; text-align: left; }
@@ -138,6 +138,10 @@ button.slash-now:hover { border-color: var(--accent); }
 
 .list-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
 .list-head { display: flex; align-items: center; gap: 10px; overflow-x: auto; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+@media (min-width: 901px) {
+  .app:not(.no-detail) .list-head { gap: 6px; padding-inline: 8px; }
+  .app:not(.no-detail) .list-head .btn { padding-inline: 6px; }
+}
 .list-head h1 { font-size: 16px; margin: 0; white-space: nowrap; }
 .list-head .btn { flex: none; white-space: nowrap; }
 .list-head .hide-done { flex: none; font-size: 12px; color: var(--dim); white-space: nowrap; }
@@ -286,7 +290,7 @@ button.slash-now:hover { border-color: var(--accent); }
 .detail .d-head { padding: 8px 12px; border-bottom: 1px solid var(--line); display: flex; align-items: flex-start; gap: 8px; flex-shrink: 0; }
 .detail .d-head-row { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .detail .d-status { flex: none; }
-.detail .d-title-input { flex: 1 1 14em; min-width: 10em; font-size: 15px; font-weight: 600; background: transparent; border: 1px solid transparent;
+.detail .d-title-input { flex: 1 1 14em; min-width: 10em; font-size: 15px; font-weight: 600; background: transparent; border: 1px solid var(--line);
   border-radius: 6px; padding: 3px 6px; text-overflow: ellipsis; }
 .detail .d-title-input:focus { border-color: var(--line); outline: none; background: var(--panel); }
 .detail .d-more { flex: none; color: var(--dim); font-size: 12px; }
@@ -373,7 +377,6 @@ a.btn { text-decoration: none; display: inline-block; }
 .reply-resize { position: absolute; left: 0; right: 0; top: -5px; height: 9px; z-index: 2; cursor: row-resize; touch-action: none; }
 .reply-resize::after { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; transition: background .1s; }
 .reply-resize:hover::after, .reply-resize:focus-visible::after, .row-resizing .reply-resize::after { background: var(--accent); }
-.reply-resize:focus-visible { outline: none; }
 .row-resizing { cursor: row-resize; user-select: none; }
 @media (min-width: 901px) and (pointer: fine) { .reply textarea { resize: none; } }
 @media (max-width: 900px), (pointer: coarse) { .reply-resize { display: none; } }
@@ -619,7 +622,7 @@ button.family-link:hover { color: var(--accent); border-color: var(--accent); }
 .night-panel { margin: 6px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .night-panel .night-head { display: flex; justify-content: space-between; align-items: center; }
 .night-panel .night-list { margin: 6px 0; padding-left: 18px; }
-.night-panel .night-item.cancelled, .night-panel .night-item.skipped { opacity: .55; }
+.night-panel .night-item.cancelled, .night-panel .night-item.skipped { color: var(--dim); }
 .night-panel .night-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 
 /* net.js: the line shown while an authenticating proxy wants a new sign-in. */
@@ -705,6 +708,8 @@ button.tw { flex: none; }
   box-shadow: 0 0 0 2px #10141a !important;
   scroll-margin: 6px;
 }
+/* The ring on a scroll pane must stay inside its clipping parent. */
+.msgs:focus-visible { outline-offset: -3px !important; }
 @media (forced-colors: active) {
   :focus-visible { outline-color: Highlight !important; }
 }
