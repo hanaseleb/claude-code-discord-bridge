@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-27
+Last updated: 2026-12-29
 
 All notable changes to this project will be documented in this file.
 
@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Fluent 2 appearance** (#2660) is an optional development preview in the Console.
   Try Fluent corner radii, monochrome icons and higher contrast, or switch back without reloading.
+- **[HTML comments](docs/html-comments.md)** in the Console let you select text or a chart
+  in an agent's HTML file, request a change and follow replies and revisions in place.
+  Enable **Development preview → HTML comments** to use the scripted view.
 
 - **Tell the AI what to do with a Workspace task, from its row**: each task under **From Ebi
   Workspace** in Focus has **🤖 Tell the AI**. Write a line such as "this is not my job, take it off
