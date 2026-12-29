@@ -15,12 +15,22 @@ Choose option A. Keep the scriptless preview intact and add a separate **Comment
 behind **Development preview → HTML comments**, off by default. Require a thread-owned
 HTML delivery. Exclude uploads, imported attachments, external links and vault files.
 
-Serve a wrapper with a sandbox response header and put the document in a sandboxed
-`srcdoc` frame. Both grant only `allow-scripts`. The document inherits the wrapper's
-content security policy. An overlay reports selections and draws highlights. The Console
+Serve the document from `GET /console/api/html-comments/view` into one frame. The
+frame's `sandbox` attribute and the response's sandbox policy grant only `allow-scripts`.
+The server inserts the overlay script before the page's own scripts. An overlay reports selections and draws highlights. The Console
 owns the composer, conversation link, replies and resolve action. Store discussions in
 relay SQLite by delivered path and route requests to the owning conversation. The agent
 edits the same file and replies via the control plane.
+
+**Revised 2026-12-29.** The first version served a wrapper page with the sandbox header
+and nested the document in a sandboxed `srcdoc` frame inside it. On an iPhone, iOS Safari
+left that nested frame blank over HTTPS, while the scriptless preview rendered. The
+document now loads by URL into a single frame and carries the sandbox policy in its own
+response header. Without the wrapper's `frame-src 'none'`, the Console page's `frame-src`
+now limits where the document can navigate its frame: the Console itself, plus the draw.io
+origin when one is configured. A navigation to a Console URL is a GET. Chromium and Firefox
+omit the Strict sign-in cookie on it, but WebKit sends it. Console API GETs must therefore
+stay free of side effects.
 
 ## Browser spike
 

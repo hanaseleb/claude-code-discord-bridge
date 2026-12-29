@@ -6,6 +6,7 @@ import asyncio
 import base64
 import hashlib
 import logging
+import os
 import re
 from array import array
 from collections.abc import Callable
@@ -42,6 +43,85 @@ _TYPES = {
 }
 _ATTR = re.compile(r"""\s([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
 _URL = re.compile(r"""\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^\s()'"]+))\s*\)""", re.I)
+
+
+def _html_script_hosts() -> str:
+    """Accept only HTTPS host names, never paths, wildcards or CSP directives."""
+    configured = os.environ.get(
+        "CONSOLE_HTML_SCRIPT_HOSTS",
+        "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com "
+        "https://fonts.googleapis.com https://fonts.gstatic.com https://code.jquery.com",
+    )
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    origin = re.compile(rf"https://{label}(?:\.{label})*", re.ASCII | re.IGNORECASE)
+    return " ".join(host for host in configured.split() if origin.fullmatch(host))
+
+
+_HTML_SCRIPT_HOSTS = _html_script_hosts()
+#: The scripted review document (GET .../html-comments/view). It is the only frame: iOS Safari
+#: left a sandboxed srcdoc frame nested in another sandboxed frame blank (ADR-0057).
+VIEW_HEADERS = {
+    "Content-Security-Policy": (
+        "sandbox allow-scripts; default-src 'none'; "
+        f"script-src 'unsafe-inline' 'unsafe-eval' {_HTML_SCRIPT_HOSTS}; "
+        f"style-src 'unsafe-inline' {_HTML_SCRIPT_HOSTS}; font-src data: {_HTML_SCRIPT_HOSTS}; "
+        f"img-src data: blob: {_HTML_SCRIPT_HOSTS}; connect-src 'none'; frame-src 'none'; "
+        "frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+    ),
+    "X-Frame-Options": "SAMEORIGIN",
+}
+
+_WS = "[\t\n\f\r ]"
+_TRIVIA = re.compile(_WS + "*")
+_COMMENT = re.compile(r"<!--(?:-?>|.*?--!?>)", re.S)
+_DOCTYPE = re.compile(rf"<!doctype{_WS}+html\b[^>]*>", re.I | re.A)
+_HTML_TAG = re.compile("<html", re.I)
+_HEAD_TAG = re.compile("<head", re.I)
+_TAG_ATTR = re.compile(
+    rf"""{_WS}+[^\s"'<>/=]+(?:{_WS}*={_WS}*(?:"[^"]*"|'[^']*'|[^\s"'<>`=]+))?""", re.A
+)
+_TAG_END = re.compile(_WS + "*>")
+
+
+def insert_overlay(html: str, overlay: str) -> str:
+    """Put the overlay before any page script: after <head>, else after the doctype."""
+    if re.search(r"</script|<!--", overlay, re.I):
+        raise ValueError("The overlay would end its script element early")
+    # Only inspect the prologue: a fake head in a later comment or script must not count.
+    pos = 1 if html.startswith("\ufeff") else 0
+
+    def consume(pattern: re.Pattern[str]) -> bool:
+        nonlocal pos
+        match = pattern.match(html, pos)
+        if match:
+            pos = match.end()
+        return match is not None
+
+    def skip_trivia() -> None:
+        consume(_TRIVIA)
+        while consume(_COMMENT):
+            consume(_TRIVIA)
+
+    def start_tag(name: re.Pattern[str]) -> bool:
+        # Stop at ambiguous markup and fall back to the doctype boundary.
+        nonlocal pos
+        start = pos
+        if not consume(name):
+            return False
+        while consume(_TAG_ATTR):
+            pass
+        if consume(_TAG_END):
+            return True
+        pos = start
+        return False
+
+    skip_trivia()
+    doctype = pos if consume(_DOCTYPE) else 0
+    skip_trivia()
+    start_tag(_HTML_TAG)
+    skip_trivia()
+    at = pos if start_tag(_HEAD_TAG) else doctype
+    return html[:at] + "<script>" + overlay + "</script>" + html[at:]
 
 
 def _read(path: Path) -> bytes:
@@ -142,13 +222,17 @@ def inline_images(html: str, root: Path, key: str) -> str:
     return "".join([*parser.parts, html[parser.cursor :]])
 
 
+def _html(file: Path, data: bytes) -> str:
+    html = data.decode("utf-8", errors="replace")
+    return inline_images(html, file.parents[2], file.parents[1].name)
+
+
 def _document(file: Path, since: str | None) -> dict[str, str]:
     data = _read(file)
     revision = hashlib.sha256(data).hexdigest()
     result = {"revision": revision}
     if revision != since:
-        html = data.decode("utf-8", errors="replace")
-        result["html"] = inline_images(html, file.parents[2], file.parents[1].name)
+        result["html"] = _html(file, data)
     return result
 
 
@@ -160,6 +244,7 @@ class HtmlCommentRoutes:
     def register(self, router: web.UrlDispatcher, prefix: str) -> None:
         base = prefix + "/html-comments"
         router.add_get(base, self.handle)
+        router.add_get(base + "/view", self.view)
         router.add_post(base, self.handle)
         router.add_post(base + "/{id}/replies", self.handle)
         router.add_post(base + "/{id}/resolve", self.handle)
@@ -176,6 +261,30 @@ class HtmlCommentRoutes:
         except (OSError, RuntimeError, ValueError):
             pass
         return None
+
+    async def view(self, request: web.Request) -> web.Response:
+        """The document itself, loaded by URL into the viewer's one sandboxed frame."""
+        if not await HTML_COMMENTS.active(self.server._settings_repo()):
+            return error_response("Preview disabled", 404)
+        file = await asyncio.to_thread(self._resolve, request.query.get("path", ""))
+        if file is None:
+            return error_response("Unknown file", 404)
+        try:
+            html = await asyncio.to_thread(lambda: _html(file, _read(file)))
+        except ValueError:
+            return error_response("File too large", 413)
+        except OSError:
+            return error_response("Unknown file", 404)
+        # Read per request: a static-only deploy does not restart the relay.
+        static = self.server._static
+        overlay = static.read(static.directory / "html_overlay.js")[0].decode()
+        headers = {**VIEW_HEADERS, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+        return web.Response(
+            text=insert_overlay(html, overlay),
+            content_type="text/html",
+            charset="utf-8",
+            headers=headers,
+        )
 
     async def handle(self, request: web.Request) -> web.Response:
         if not await HTML_COMMENTS.active(self.server._settings_repo()):

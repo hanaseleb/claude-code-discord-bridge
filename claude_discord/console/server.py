@@ -300,32 +300,6 @@ _HTML_FRAME_HEADERS = {
 }
 
 
-def _html_script_hosts() -> str:
-    """Accept only HTTPS host names, never paths, wildcards or CSP directives."""
-    configured = os.environ.get(
-        "CONSOLE_HTML_SCRIPT_HOSTS",
-        "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com "
-        "https://fonts.googleapis.com https://fonts.gstatic.com https://code.jquery.com",
-    )
-    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-    origin = re.compile(rf"https://{label}(?:\.{label})*", re.ASCII | re.IGNORECASE)
-    return " ".join(host for host in configured.split() if origin.fullmatch(host))
-
-
-HTML_LIVE_FRAME = "html-live-frame.html"
-_HTML_SCRIPT_HOSTS = _html_script_hosts()
-_HTML_LIVE_FRAME_HEADERS = {
-    "Content-Security-Policy": (
-        "sandbox allow-scripts; default-src 'none'; "
-        f"script-src 'unsafe-inline' 'unsafe-eval' {_HTML_SCRIPT_HOSTS}; "
-        f"style-src 'unsafe-inline' {_HTML_SCRIPT_HOSTS}; font-src data: {_HTML_SCRIPT_HOSTS}; "
-        f"img-src data: blob: {_HTML_SCRIPT_HOSTS}; connect-src 'none'; frame-src 'none'; "
-        "frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
-    ),
-    "X-Frame-Options": "SAMEORIGIN",
-}
-
-
 #: The thread a "Resume" button continues: a short instruction, not a new task.
 RESUME_PROMPT = (
     "▶ Resumed from the console after a pause. Carry on from where you stopped; "
@@ -1173,10 +1147,7 @@ class ConsoleServer:
         return self._file(request, "index.html")
 
     async def static(self, request: web.Request) -> web.StreamResponse:
-        name = request.match_info["name"]
-        if name == HTML_LIVE_FRAME and not await HTML_COMMENTS.active(self._settings_repo()):
-            return _error("Preview disabled", 404)
-        return self._file(request, name)
+        return self._file(request, request.match_info["name"])
 
     async def service_worker(self, request: web.Request) -> web.StreamResponse:
         response = self._file(request, "sw.js")
@@ -1199,11 +1170,6 @@ class ConsoleServer:
         headers = {"Content-Type": _STATIC_TYPES[path.suffix]}
         if name == HTML_FRAME:
             headers.update(_HTML_FRAME_HEADERS)
-        elif name == HTML_LIVE_FRAME:
-            headers.update(_HTML_LIVE_FRAME_HEADERS)
-            # Recheck the preview switch and the configured hosts on every load.
-            headers["Cache-Control"] = "no-store"
-            return web.Response(body=self._static.read(path)[0], headers=headers)
         body, version = self._static.read(path)
         if name == "index.html":
             # The page itself always comes fresh (no-store): it carries the versions.

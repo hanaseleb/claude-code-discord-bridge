@@ -1,6 +1,7 @@
 """Exercise the authenticated HTML review endpoints with a real comment store."""
 
 import hashlib
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -8,7 +9,7 @@ import pytest
 from aiohttp import web
 
 from claude_discord.console.auth import ConsoleAuthConfig, ConsoleAuthenticator
-from claude_discord.console.html_comments import inline_images
+from claude_discord.console.html_comments import VIEW_HEADERS, inline_images, insert_overlay
 from claude_discord.console.server import ConsoleServer
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.database.html_comment_repo import HtmlCommentRepository
@@ -16,6 +17,8 @@ from tests.console_http import console_api, console_http
 from tests.panel_clients import AUTH, TOKEN, WRITE
 
 URL = "/console/api/html-comments"
+VIEW = URL + "/view"
+OVERLAY = (Path(__file__).parents[1] / "claude_discord/console/static/html_overlay.js").read_text()
 SWITCH = "/console/api/preview/html-comments"
 REF = "/console/api/files/42/" + "a" * 32 + "/report%20one.html"
 ANCHOR = {
@@ -57,6 +60,7 @@ async def test_routes_404_while_switch_off(review):
         ("POST", ""),
         ("POST", "/x/replies"),
         ("POST", "/x/resolve"),
+        ("GET", "/view?path=" + REF),
     ]:
         res = await client.request(method, URL + suffix, headers=WRITE)
         assert res.status == 404 and (await res.json())["error"] == "Preview disabled"
@@ -225,3 +229,66 @@ def test_inline_images_long_whitespace_before_boolean_attribute_and_tag_end(tmp_
     assert inline_images(html, tmp_path, "42") == html.replace(
         "plot.png", "data:image/png;base64,YWJj"
     )
+
+
+async def test_view_serves_the_document_with_the_overlay_under_the_sandbox_policy(review):
+    client, _, file, _ = review
+    page = "<!doctype html>\n<html lang=en><head><title>t</title></head><p><img src=plot.png>"
+    file.write_text(page)
+    (file.parent / "plot.png").write_bytes(b"abc")
+    res = await client.get(VIEW, params={"path": REF, "rev": "x"}, headers=AUTH)
+    assert res.status == 200
+    assert res.headers["Content-Type"] == "text/html; charset=utf-8"
+    head = "<!doctype html>\n<html lang=en><head>"
+    script = "<script>" + OVERLAY + "</script>"
+    rest = page[len(head) :].replace("plot.png", "data:image/png;base64,YWJj")
+    assert await res.text() == head + script + rest
+    # The policy the document runs under; the Console's own framing ban must not apply.
+    assert res.headers["Content-Security-Policy"] == VIEW_HEADERS["Content-Security-Policy"]
+    assert res.headers["Content-Security-Policy"].startswith("sandbox allow-scripts; ")
+    assert "frame-ancestors 'self'" in res.headers["Content-Security-Policy"]
+    assert "frame-ancestors 'none'" not in res.headers["Content-Security-Policy"]
+    assert res.headers["X-Frame-Options"] == "SAMEORIGIN"
+    assert res.headers["Cache-Control"] == "no-store"
+    assert res.headers["X-Content-Type-Options"] == "nosniff"
+    # The URL names the file; it must not leave in a Referer.
+    assert res.headers["Referrer-Policy"] == "no-referrer"
+
+
+async def test_view_refuses_what_the_comment_api_refuses(review):
+    client, _, file, _ = review
+    assert (await client.get(VIEW, params={"path": REF})).status == 401
+    for path in [REF.replace("/42/", "/0/"), REF.replace(".html", ".txt"), "a.html", ""]:
+        assert (await client.get(VIEW, params={"path": path}, headers=AUTH)).status == 404
+    assert (await client.get(VIEW, headers=AUTH)).status == 404
+    file.write_bytes(b"x" * (2 * 1024 * 1024 + 1))
+    assert (await client.get(VIEW, params={"path": REF}, headers=AUTH)).status == 413
+    file.write_bytes(b"x\xff")
+    res = await client.get(VIEW, params={"path": REF}, headers=AUTH)
+    assert (await res.text()).endswith("</script>x\ufffd")
+
+
+@pytest.mark.parametrize(
+    ("page", "at"),
+    [
+        ("<p>x", 0),
+        ("\ufeff<!DOCTYPE html><p>x", len("\ufeff<!DOCTYPE html>")),
+        ("<!doctype html><!-- c --> <HTML a='>'>\n<head\tid=x>t", 50),
+        ("<html><head>t", len("<html><head>")),
+        # Ambiguous markup falls back to the doctype boundary.
+        ("<!doctype html><head <b>", len("<!doctype html>")),
+        ("<!doctype html><p><head>", len("<!doctype html>")),
+        ("<!-- <head> --><p>", 0),
+    ],
+)
+def test_insert_overlay_placement(page, at):
+    assert insert_overlay(page, "o()") == page[:at] + "<script>o()</script>" + page[at:]
+
+
+def test_overlay_cannot_leave_script_data_state():
+    # Either sequence would let the reviewed page's markup end or reopen the overlay script.
+    assert "</script" not in OVERLAY.lower() and "<!--" not in OVERLAY
+    with pytest.raises(ValueError):
+        insert_overlay("<p>", "a('</SCRIPT>')")
+    with pytest.raises(ValueError):
+        insert_overlay("<p>", "a('<!--')")
