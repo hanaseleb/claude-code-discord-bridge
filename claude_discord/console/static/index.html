@@ -32,6 +32,7 @@
 <div id="app" class="app">
   <nav id="nav" class="nav" aria-label="Views">
     <div class="brand">Ebi AI Console</div>
+    <button type="button" class="btn" id="list-updates" aria-controls="list"></button>
     <div id="nav-views"></div>
     <button type="button" class="btn" id="social-settings"></button>
     <label class="language-picker" for="language-select">🌐 日本語 / English
@@ -71,7 +72,7 @@
     <span id="capture-status" class="capture-status" role="status" aria-live="polite"></span>
     <div id="bulk-bar" class="bulk-bar"></div>
     <div id="page-board" class="page-board" hidden></div>
-    <ul id="list" class="list" role="listbox"></ul>
+    <ul id="list" class="list" aria-labelledby="view-title"></ul>
     <p id="empty" class="empty" hidden></p>
   </main>
   <section id="detail" class="detail" hidden aria-label="Detail"></section>
