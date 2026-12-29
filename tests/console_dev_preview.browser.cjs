@@ -8,14 +8,22 @@ const {routeConsole} = require('./console_static.cjs');
 const path = require('node:path');
 const shot = (name) => process.env.GOALS_SHOT_DIR ? path.join(process.env.GOALS_SHOT_DIR, name) : `/tmp/${name}`;
 
-async function open(browser, viewport, {boards = true, store = true} = {}) {
+async function open(browser, viewport, {boards = true, store = true, fluent = false} = {}) {
   const page = await browser.newPage({viewport, locale: 'ja-JP'});
   const posts = [];
   const asked = [];
   let on = false;
+  let appearance = false;
   const json = (route, data) => route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
   await routeConsole(page, async (route, {pathname: p}) => {
     asked.push(p);
+    if (fluent && p.endsWith('/preview/fluent')) {
+      if (route.request().method() === 'POST') {
+        posts.push(route.request().postDataJSON());
+        appearance = posts.at(-1).enabled;
+      }
+      return json(route, {enabled: appearance, store});
+    }
     if (p.endsWith('/preview/goal-tree')) return json(route, {enabled: true, forced: false, chosen: null, store: true});
     if (p.endsWith('/preview/boards')) {
       if (route.request().method() === 'POST') { posts.push(route.request().postDataJSON()); on = posts.at(-1).enabled; }
@@ -94,4 +102,44 @@ test('A server that knows no preview shows no menu entry', {timeout: 60000}, asy
   await page.getByText('Goals content').waitFor();
   await page.evaluate(() => window.ConsoleDevPreview.load());
   assert.equal(await page.locator('.nav-devpreview-btn').count(), 0);
+});
+
+test('Fluent toggles in place and preserves status names, messages and newly drawn controls', async t => {
+  const browser = await launchBrowser(t);
+  const {page, posts} = await open(browser, {width: 1440, height: 1000}, {fluent: true});
+  await page.locator('.nav-devpreview-btn').click();
+  const toggle = page.locator('#dp-fluent');
+  await toggle.waitFor();
+  const sample = await page.evaluateHandle(() => {
+    const sample = document.createElement('div');
+    sample.innerHTML = '<span class="st" role="img" aria-label="作業中">⚙️</span>' +
+      '<div class="msg"><button>📋</button></div><textarea>📋</textarea>';
+    document.body.append(sample);
+    return sample;
+  });
+  const original = await sample.evaluate(el => el.innerHTML);
+  const radius = await toggle.evaluate(el => getComputedStyle(el).borderRadius);
+  await toggle.click();
+  await page.waitForSelector('html.preview-fluent');
+  assert.equal(await toggle.evaluate(el => getComputedStyle(el).borderRadius), '0px');
+  const status = page.getByRole('img', {name: '作業中', includeHidden: true});
+  assert.equal(await status.textContent(), '⚙️');
+  assert.equal(await status.locator('svg[aria-hidden=true]').count(), 1);
+  assert.equal(await sample.evaluate(el => el.querySelectorAll('svg').length), 1);
+  await sample.evaluate(el => {
+    const button = document.createElement('button');
+    button.id = 'late-button';
+    button.textContent = '📋 <text>';
+    el.append(button);
+  });
+  await page.waitForSelector('#late-button .fluent-text svg', {state: 'attached'});
+  assert.equal(await sample.evaluate(el => el.lastChild.querySelectorAll('svg').length), 1);
+  assert.equal(await sample.evaluate(el => el.lastChild.textContent), '📋 <text>');
+  await sample.evaluate(el => el.lastChild.remove());
+  await toggle.click();
+  await page.waitForSelector('html:not(.preview-fluent)');
+  assert.equal(await toggle.evaluate(el => getComputedStyle(el).borderRadius), radius);
+  assert.equal(await sample.evaluate(el => el.innerHTML), original);
+  assert.equal(await page.locator('.fluent-text').count(), 0);
+  assert.deepEqual(posts, [{enabled: true}, {enabled: false}]);
 });
