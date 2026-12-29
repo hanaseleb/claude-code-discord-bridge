@@ -80,30 +80,30 @@ async def test_only_the_html_preview_frame_gets_its_own_policy(client) -> None:
 
 async def test_live_frame_policy(client, monkeypatch) -> None:
     from claude_discord.console import server
+    from claude_discord.console.html_comments import VIEW_HEADERS
 
-    url = "/static/html-live-frame.html"
-    disabled = await client.get(url)
-    assert disabled.status == 404 and "Preview disabled" in await disabled.text()
+    # The scripted document is served by its own API route (html-comments/view), in one frame.
     monkeypatch.setattr(server.HTML_COMMENTS, "active", AsyncMock(return_value=True))
-    frame = await client.get(url)
-    assert frame.status == 200
-    assert frame.headers["X-Frame-Options"] == "SAMEORIGIN"
+    assert (await client.get("/static/html-live-frame.html")).status == 404
     hosts = (
         "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com "
         "https://fonts.googleapis.com https://fonts.gstatic.com https://code.jquery.com"
     )
-    assert frame.headers["Content-Security-Policy"] == (
-        "sandbox allow-scripts; default-src 'none'; "
-        f"script-src 'unsafe-inline' 'unsafe-eval' {hosts}; "
-        f"style-src 'unsafe-inline' {hosts}; font-src data: {hosts}; img-src data: blob: {hosts}; "
-        "connect-src 'none'; frame-src 'none'; frame-ancestors 'self'; "
-        "base-uri 'none'; form-action 'none'"
-    )
-    assert '<iframe id="page" sandbox="allow-scripts"' in await frame.text()
+    assert {
+        "Content-Security-Policy": (
+            "sandbox allow-scripts; default-src 'none'; "
+            f"script-src 'unsafe-inline' 'unsafe-eval' {hosts}; "
+            f"style-src 'unsafe-inline' {hosts}; font-src data: {hosts}; "
+            f"img-src data: blob: {hosts}; "
+            "connect-src 'none'; frame-src 'none'; frame-ancestors 'self'; "
+            "base-uri 'none'; form-action 'none'"
+        ),
+        "X-Frame-Options": "SAMEORIGIN",
+    } == VIEW_HEADERS
 
 
 def test_live_frame_host_override(monkeypatch) -> None:
-    from claude_discord.console.server import _html_script_hosts
+    from claude_discord.console.html_comments import _html_script_hosts
 
     monkeypatch.setenv(
         "CONSOLE_HTML_SCRIPT_HOSTS",
