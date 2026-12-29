@@ -36,7 +36,7 @@ const I18N = {
     guide_drift: "🔍 Records the Console could not write back", guide_task_open: (t) => `finished, but the Workspace task "${t}" is still open`, guide_record_stale: "finished after its project records were last updated",
     me: "Inbox", candidate: "Done?", ai: "Running / waiting", todo: "To do", idle: "Idle", recent: "Recent", goals: "🧭 Goals", tree: "Tree", snoozed: "Snoozed", done: "Done",
     filter: "Filter…", capture: "+ Write down work, Ctrl+Enter to add (c) — lines after the first become a note", capture_ai: "+ Write down work, Ctrl+Enter hands it to AI (c) — lines after the first become a note",
-    social: "Post to social networks", social_settings: "Social destinations",
+    social: "Post to social networks", social_settings: "Social destinations", settings: "Settings",
     social_hint: "✏️ adds your own instructions for a network. Saved for all your devices. The agent needs posting access to each network.",
     autostart: "AI starts right away", empty: "Nothing here. 🎉",
     activity: (n) => `⚙ Activity (${n})`, details: "Details",
@@ -94,7 +94,7 @@ const I18N = {
     guide_drift: "🔍 記録を自動で直せなかった会話", guide_task_open: (t) => `会話では完了、Workspaceのタスク「${t}」は未完了`, guide_record_stale: "会話のあとにプロジェクトの記録が更新されていません",
     me: "受信箱", candidate: "完了候補", ai: "実行中・再開待ち", todo: "やること", idle: "止まっている", recent: "更新順", goals: "🧭 目標", tree: "ツリー", snoozed: "スヌーズ中", done: "完了",
     filter: "絞り込み…", capture: "＋ 思いついた仕事を書いて Ctrl+Enter（c）。2行目以降はメモ", capture_ai: "＋ 思いついた仕事を書いて Ctrl+Enter → AIが着手（c）。2行目以降はメモ",
-    social: "SNS群に投稿", social_settings: "SNS投稿先の設定",
+    social: "SNS群に投稿", social_settings: "SNS投稿先の設定", settings: "設定",
     social_hint: "✏️ で媒体ごとの指示を自由に書けます。設定は次回も、ほかの端末でもそのまま使えます。投稿には各SNSへの連携が必要です。",
     autostart: "AIがすぐ着手", empty: "ここには何もありません 🎉",
     activity: (n) => `⚙ 内部の動き（${n}）`, details: "詳細",
@@ -695,6 +695,20 @@ window.addEventListener("click", () => {
   }
 }, true);
 
+// Open or closed is kept here, not in the DOM: renderNav rebuilds the menu on every refresh.
+let settingsOpen = (() => { try { return localStorage.getItem("navSettingsOpen") === "1"; } catch { return false; } })();
+function settingsGroup(items) {
+  const body = h("div", { class: "nav-settings-body", id: "nav-settings-body", hidden: !settingsOpen }, items);
+  const toggle = h("button", { type: "button", class: "nav-settings-toggle", "aria-controls": "nav-settings-body",
+    "aria-expanded": String(settingsOpen), onclick: () => {
+      settingsOpen = !settingsOpen;
+      try { localStorage.setItem("navSettingsOpen", settingsOpen ? "1" : "0"); } catch { /* private mode */ }
+      toggle.setAttribute("aria-expanded", String(settingsOpen));
+      body.hidden = !settingsOpen;
+    } }, h("span", { text: "⚙️ " + T.settings }), h("span", { class: "nav-settings-caret", "aria-hidden": "true" }));
+  return h("div", { class: "nav-settings" }, h("div", { class: "sep" }), toggle, body);
+}
+
 function renderNav() {
   if (navPointer !== null) { navPending = true; return; }
   navPending = false;
@@ -718,13 +732,13 @@ function renderNav() {
     window.ConsolePages.nav(),
     window.ConsoleViews.nav(),
     window.ConsoleViews.tagNav(),
-    window.ConsoleSwitches.nav(),
-    window.ConsoleDevPreview ? window.ConsoleDevPreview.nav() : null,
     window.ConsoleReview.nav(),
     window.ConsoleSlots.nav(),
     window.ConsoleSlots.restartBanner(),
     window.ConsoleWorkspace.nav(),
     window.ConsoleNoteSearch.nav(),
+    // What is set once and rarely touched folds under one "Settings" entry.
+    settingsGroup([
     window.ConsoleBackend.nav(),
     window.ConsoleBackend.childNav(),
     window.ConsoleBackend.parentNav ? window.ConsoleBackend.parentNav() : null,
@@ -742,7 +756,11 @@ function renderNav() {
     window.ConsolePush ? window.ConsolePush.nav() : null,
     h("button", { class: "nav-auth", onclick: () => window.ConsoleAuth.showDevices() },
       h("span", { text: `🔑 ${window.ConsoleAuth.label}` })),
+    window.ConsoleSwitches.nav(),
+    window.ConsoleDevPreview ? window.ConsoleDevPreview.nav() : null,
+    $("social-settings"),
     window.ConsoleAbout ? window.ConsoleAbout.nav() : null,
+    ]),
   ].filter(Boolean));
   $("view-title").textContent = window.ConsoleViews.title() ||
     (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]) || window.ConsoleBoards.title();
