@@ -4,7 +4,7 @@ const {execFileSync} = require('node:child_process');
 const {existsSync} = require('node:fs');
 const path = require('node:path');
 const {launchBrowser} = require('./console_browser.cjs');
-const {staticAsset} = require('./console_static.cjs');
+const {staticAsset, routeConsole} = require('./console_static.cjs');
 
 const engines = process.env.CONSOLE_TEST_ALL_ENGINES === '1'
   ? ['chromium', 'firefox', 'webkit'] : ['chromium'];
@@ -207,5 +207,128 @@ for (const engine of engines) {
     assert.ok((await receive('scroll')).ratio > 0.95);
     await send({action:'scroll', ratio:0.4});
     await frame.waitForFunction(() => Math.abs(scrollY / (document.documentElement.scrollHeight - innerHeight) - 0.4) < 0.01);
+  });
+}
+
+const file = '/console/api/files/42/' + 'a'.repeat(32) + '/report.HTML';
+const quote = {kind:'text', exact:'Original', prefix:'', suffix:'', start:0};
+async function viewer(t, engine, width) {
+  const browser = await launchEngine(t, engine);
+  const page = await browser.newPage({viewport:{width, height:800}});
+  page.setDefaultTimeout(7000);
+  const posts = [];
+  const doc = {revision:'1', thread:'t42', comments:[{id:'a', anchor:quote, status:'needs_person',
+    replies:[{role:'agent', body:'Private reply'}]}]};
+  await routeConsole(page, (route, {pathname, request, url}) => {
+    const json = value => route.fulfill({json:value});
+    if (pathname.endsWith('/preview/html-comments')) return json({enabled:true, store:true});
+    if (pathname.endsWith('/board')) return json({items:[], slots:{}, places:[], pages:[]});
+    if (!pathname.includes('/html-comments')) return json({});
+    if (request.method() === 'GET') {
+      assert.equal(url.searchParams.get('path'), file);
+      const title = doc.revision === '1' ? 'Original' : 'Changed';
+      const html = '<!doctype html><p>' + title + '</p><div style="height:4000px"></div>' +
+        '<script>window.log=[];onmessage=e=>log.push(e.data)</script>';
+      return json(url.searchParams.get('since') === doc.revision ? doc : {...doc, html});
+    }
+    const data = request.postDataJSON();
+    posts.push({pathname, data});
+    const comment = data.anchor ? {id:'b', anchor:data.anchor, replies:[]} : doc.comments[0];
+    if (data.anchor) doc.comments.push(comment);
+    if (data.body) comment.replies.push({role:'person', body:data.body});
+    comment.status = data.body ? 'needs_agent' : 'resolved';
+    return json({comment, delivery:data.anchor ? 'failed' : undefined});
+  });
+  await page.route('**/static/html-live-frame.html', route =>
+    route.fulfill({...staticAsset('/static/html-live-frame.html'), headers:frameHeaders}));
+  await page.goto('http://console.test/');
+  assert.ok(await page.evaluate(() => !!window.ConsoleHtmlComments));
+  await page.waitForFunction(() => ConsoleHtmlComments.enabled());
+  await page.evaluate(path => {
+    document.documentElement.lang = 'en';
+    ConsoleHtmlComments.button(path, 'report.HTML').click();
+  }, file);
+  const dialog = page.locator('.hc-dialog');
+  const inner = dialog.frameLocator('iframe').frameLocator('iframe');
+  await inner.getByText('Original').waitFor();
+  return {page, dialog, inner, posts, doc};
+}
+
+for (const engine of engines) {
+  test(engine + ' comment viewer preserves a selection and drafts across rewrites', async t => {
+    const {dialog, inner, posts, doc} = await viewer(t, engine, 1280);
+    await dialog.getByText('Private reply').waitFor();
+    const card = dialog.getByRole('article').filter({hasText:'Private reply'});
+    const reply = card.getByPlaceholder('Reply');
+    await reply.fill('My reply');
+    await inner.locator('p').click();
+    await inner.locator('p').evaluate(p => {
+      getSelection().removeAllRanges();
+      getSelection().selectAllChildren(p);
+      p.dispatchEvent(new MouseEvent('mouseup', {bubbles:true}));
+      scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * 0.6);
+    });
+    const box = dialog.getByPlaceholder('Comment');
+    await box.fill('My draft');
+    doc.revision = '2';
+    await inner.getByText('Changed').waitFor();
+    await dialog.getByText('Lost their place').waitFor();
+    assert.ok(await inner.locator('p').evaluate(() =>
+      Math.abs(scrollY / (document.documentElement.scrollHeight - innerHeight) - 0.6) < 0.05));
+    assert.equal(await reply.inputValue(), 'My reply');
+    assert.equal(await box.inputValue(), 'My draft');
+    assert.deepEqual(posts, []);
+    await box.press('Control+Enter');
+    await dialog.getByText(/not delivered/i).waitFor();
+    assert.deepEqual(posts[0].data, {path:file, anchor:quote, body:'My draft'});
+    await reply.press('Meta+Enter');
+    await card.locator('p').filter({hasText:'My reply'}).waitFor();
+    assert.ok(posts[1].pathname.endsWith('/a/replies'));
+    await card.getByText('Resolve').click();
+    await dialog.getByText('Resolved', {exact:true}).waitFor();
+    assert.ok(posts[2].pathname.endsWith('/a/resolve'));
+    assert.doesNotMatch(await inner.locator('p').evaluate(() => JSON.stringify(window.log)), /Private reply|My draft|My reply/);
+  });
+
+  test(engine + ' comment viewer requires explicit send and isolates mobile drafts', async t => {
+    const {page, dialog, inner, posts} = await viewer(t, engine, 800);
+    const toggle = dialog.getByRole('button', {name:'Comments'});
+    const reply = dialog.getByText('Private reply');
+    assert.equal(await reply.isVisible(), false);
+    await toggle.click();
+    await reply.waitFor();
+    await toggle.click();
+    await reply.waitFor({state:'hidden'});
+    const box = dialog.getByPlaceholder('Comment');
+    await page.evaluate(anchor => window.postMessage({type:'select', anchor}, '*'), quote);
+    const forge = anchor => inner.locator('p').evaluate((_, anchor) =>
+      top.postMessage({type:'select', anchor}, '*'), anchor);
+    await forge({...quote, exact:'x'.repeat(1001)});
+    await forge({...quote, exact:'<img>', body:'Injected'});
+    await dialog.getByText('<img>', {exact:true}).waitFor();
+    assert.equal(await box.inputValue(), '');
+    await box.fill('Typed');
+    await forge(quote);
+    assert.deepEqual(posts, []);
+    await dialog.locator('.hc-compose').getByText('Send').click();
+    await dialog.getByText('Typed').waitFor();
+    assert.deepEqual(posts.map(p => p.data), [{path:file, body:'Typed', anchor:{...quote, exact:'<img>'}}]);
+    await inner.locator('p').evaluate(() => {
+      for (const missing of [['a', 'unknown'], ['a', 2], ['a', ,], ['a', 'b', 'a']]) {
+        top.postMessage({type:'placed', missing}, '*');
+      }
+      top.postMessage({type:'focus', id:'a'}, '*');
+    });
+    await dialog.locator('article.selected').waitFor();
+    assert.equal(await dialog.locator('.hc-list > article:first-child.selected').count(), 1);
+    await toggle.click();
+    await dialog.getByText('Pick element').click();
+    await inner.locator('p').click();
+    await box.waitFor();
+    await box.press('Escape');
+    await box.waitFor({state:'hidden'});
+    assert.equal(posts.length, 1);
+    await dialog.getByText('Close', {exact:true}).click();
+    await dialog.waitFor({state:'detached'});
   });
 }
