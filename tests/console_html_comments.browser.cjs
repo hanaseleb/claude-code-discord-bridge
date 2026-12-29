@@ -277,6 +277,19 @@ for (const engine of engines) {
     assert.equal(loads(), 3);
   });
 
+  test(engine + ' shows while the AI is working on the thread', async t => {
+    const {page, dialog, doc} = await viewer(t, engine, 1280);
+    const working = dialog.locator('.hc-working');
+    assert.equal(await working.isVisible(), false);
+    doc.working = true;
+    await working.waitFor({state:'visible', timeout:8000});
+    assert.match(await working.innerText(), /AI is working/);
+    assert.equal(await working.getAttribute('role'), 'status');
+    doc.working = false;
+    await working.waitFor({state:'hidden', timeout:8000});
+    await page.close();
+  });
+
   test(engine + ' draft replies block automatic sign-in reload until cleared or closed', async t => {
     const {page, dialog} = await viewer(t, engine, 1280);
     const busy = () => page.evaluate(() => [...checks].some(check => check()));

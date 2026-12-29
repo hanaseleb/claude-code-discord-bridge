@@ -73,6 +73,9 @@ window.ConsoleHtmlComments = (() => {
     const compose = h("div", { class: "hc-compose", hidden: true });
     const side = h("div", { class: "hc-side" }, compose, list);
     const error = h("div", { class: "hc-error", role: "alert" });
+    let busy = false;
+    const working = h("div", { class: "hc-working", role: "status", hidden: true },
+      h("span", { class: "hc-working-bar", "aria-hidden": "true" }), h("span", { text: tr("AIが作業中…", "AI is working…") }));
     const toggle = btn(tr("コメント", "Comments"), () => show(!side.classList.contains("shown")));
     toggle.classList.add("hc-toggle");
     const text = btn(tr("文字を選択", "Select text"), () => setMode("text"));
@@ -81,7 +84,7 @@ window.ConsoleHtmlComments = (() => {
       h("div", { class: "hc-bar" }, h("strong", { text: name }), text, pick, toggle,
         h("a", { class: "btn", text: tr("スレッド", "Thread"), href: "/#focus/" + thread, target: "_blank", rel: "noopener" }),
         btn(tr("閉じる", "Close"), () => dialog.close())),
-      error, h("div", { class: "hc-main" }, stage, side));
+      working, error, h("div", { class: "hc-main" }, stage, side));
 
     function show(visible) {
       side.classList.toggle("shown", visible);
@@ -125,6 +128,7 @@ window.ConsoleHtmlComments = (() => {
         if (ok) {
           box.value = "";
           if (!id) cancel();
+          setBusy(true); // until the next poll says whether the turn has started
         }
       }
       return box;
@@ -170,11 +174,22 @@ window.ConsoleHtmlComments = (() => {
       card.comment = comment;
       card.resolve.hidden = status === "resolved";
       card.chip.dataset.status = status;
-      card.chip.textContent = { needs_agent: tr("AIの番", "AI's turn"), needs_person: tr("あなたの番", "Your turn"),
-        resolved: tr("解決済み", "Resolved") }[status];
+      card.chip.textContent = chipText(status);
       card.history.replaceChildren(...replies.map(r => h("p", {},
         h("b", { text: r.role === "agent" ? "AI" : tr("あなた", "You") }), " " + r.body)));
       return true;
+    }
+
+    function chipText(status) {
+      if (status === "needs_agent" && busy) return tr("AIが作業中", "AI is working");
+      return { needs_agent: tr("AIの番", "AI's turn"), needs_person: tr("あなたの番", "Your turn"),
+        resolved: tr("解決済み", "Resolved") }[status];
+    }
+    function setBusy(next) {
+      if (busy === next) return;
+      busy = next;
+      working.hidden = !busy;
+      for (const card of cards.values()) if (card.comment) card.chip.textContent = chipText(card.comment.status);
     }
 
     function highlight() {
@@ -298,6 +313,7 @@ window.ConsoleHtmlComments = (() => {
       try {
         const data = await api(endpoint + "?" + new URLSearchParams({ path, since: revision }));
         if (!dialog.open) return;
+        setBusy(data.working === true);
         let changed = false;
         if (version === writes) for (const comment of data.comments) changed = update(comment) || changed;
         if (typeof data.html === "string") {

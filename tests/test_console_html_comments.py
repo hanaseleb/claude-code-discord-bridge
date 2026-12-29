@@ -44,6 +44,7 @@ async def review(tmp_path):
     server.sessions = SimpleNamespace(frontend=SimpleNamespace(files_dir=tmp_path))
     server._deliver = AsyncMock(return_value=web.Response(status=202))
     async with console_http(server) as client:
+        client.api = api
         yield client, settings, file, server._deliver
 
 
@@ -68,7 +69,13 @@ async def test_get_returns_html_only_when_revision_changes(review):
     params = {"path": REF}
     rev = hashlib.sha256(b"hello").hexdigest()
     data = await (await client.get(URL, params=params, headers=AUTH)).json()
-    assert data == {"thread": "t42", "html": "hello", "revision": rev, "comments": []}
+    assert data == {
+        "thread": "t42",
+        "html": "hello",
+        "revision": rev,
+        "comments": [],
+        "working": False,
+    }
     params["since"] = rev
     await client.post(URL, json=CREATE, headers=WRITE)
     data = await (await client.get(URL, params=params, headers=AUTH)).json()
@@ -77,6 +84,16 @@ async def test_get_returns_html_only_when_revision_changes(review):
     (file.parent / "plot.png").write_bytes(b"abc")
     data = await (await client.get(URL, params=params, headers=AUTH)).json()
     assert data["revision"] != rev and "data:image/png;base64,YWJj" in data["html"]
+
+
+async def test_get_reports_whether_the_owning_thread_is_working(review):
+    client = review[0]
+    client.api._running_thread_ids.return_value = {42}
+    data = await (await client.get(URL, params={"path": REF}, headers=AUTH)).json()
+    assert data["working"] is True
+    client.api._running_thread_ids.return_value = {7}
+    data = await (await client.get(URL, params={"path": REF}, headers=AUTH)).json()
+    assert data["working"] is False
 
 
 async def test_get_refuses_upload_key_and_discord_urls(review):

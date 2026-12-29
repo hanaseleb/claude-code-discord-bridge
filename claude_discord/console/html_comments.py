@@ -217,8 +217,14 @@ class HtmlCommentRoutes:
             except OSError:
                 return error_response("Unknown file", 404)
             comments = await repo.list_for_path(path)
+            working = thread_id in set(self.server.api._running_thread_ids())
             return web.json_response(
-                {**result, "thread": f"t{thread_id}", "comments": [c.to_json() for c in comments]}
+                {
+                    **result,
+                    "thread": f"t{thread_id}",
+                    "comments": [c.to_json() for c in comments],
+                    "working": working,
+                }
             )
 
         try:
