@@ -15,7 +15,7 @@ window.ConsoleSlots = (() => {
       button.disabled = busy;
       button.setAttribute("aria-busy", String(busy));
       button.title = busy ? T.stopping : T.stop_hint;
-      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-label", busy ? T.stopping : T.stop);
       button.textContent = button.dataset.compact === "true"
         ? (busy ? "⏳" : "■") : (busy ? T.stopping : `■ ${T.stop}`);
     }
@@ -53,7 +53,7 @@ window.ConsoleSlots = (() => {
     return h("button", {
       class: `btn ${cls}`, type: "button", "data-stop-id": itemId, "data-compact": String(compact),
       disabled: busy, "aria-busy": String(busy),
-      title: busy ? T.stopping : T.stop_hint, "aria-label": busy ? T.stopping : T.stop_hint,
+      title: busy ? T.stopping : T.stop_hint, "aria-label": busy ? T.stopping : T.stop,
       text: compact ? (busy ? "⏳" : "■") : (busy ? T.stopping : `■ ${T.stop}`),
       onclick: (e) => { e.stopPropagation(); stop(itemId); },
     });
