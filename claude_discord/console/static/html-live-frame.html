@@ -13,7 +13,8 @@ function insert_overlay(html, overlay) {
   // Only inspect the prologue. Searching the entire page could find a fake
   // head in a comment or script after page code has already run.
   const trivia = /[\t\n\f\r ]*/y;
-  const comment = /<!--(?:-?>|[\s\S]*?--!?>)/y;
+  // Escape angle brackets so the HTML tokenizer stays in script data mode.
+  const comment = /\x3c!--(?:-?>|[\s\S]*?--!?>)/y;
   let pos = html.startsWith("\uFEFF") ? 1 : 0;
   function consume(pattern) {
     pattern.lastIndex = pos;
@@ -40,7 +41,7 @@ function insert_overlay(html, overlay) {
   skipTrivia();
   const head = startTag(/<head/iy);
   const at = head ? pos : doctype;
-  return html.slice(0, at) + "<script>" + overlay + "<\/script>" + html.slice(at);
+  return html.slice(0, at) + "\x3cscript>" + overlay + "<\/script>" + html.slice(at);
 }
 function loadPage(event) {
   const data = event.data;
