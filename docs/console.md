@@ -59,7 +59,7 @@ Desktop controls retain their existing layout.
 
 ## Views
 
-Choose **Pause list updates** near the top of the menu to read a list without a background
+Choose **List updates** under **Settings** in the menu to read a list without a background
 refresh moving the rows. This affects only the current tab. Agents keep working, and you can
 still open threads, change filters and make edits. These actions can update the list. Board
 notifications in this tab can be delayed while polling is paused. **Resume list updates**

@@ -62,6 +62,7 @@ test('pause ignores a late poll and reconnect, resume fetches the latest list', 
   const request = page.waitForRequest(r => new URL(r.url()).pathname.endsWith('/board'));
   const pending = page.evaluate(() => pollBoard());
   await request;
+  await page.locator('.nav-settings-toggle').click();
   const pause = page.locator('#list-updates');
   await pause.press('Enter');
   release();

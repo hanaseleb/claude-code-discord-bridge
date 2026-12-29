@@ -18,7 +18,7 @@ const I18N = {
     bp_title_default: "Default for new conversations", bp_note_thread: "Applies from the next turn of this conversation.",
     bp_note_default: "New conversations start with this; a conversation's own choice wins.", pause: "Pause", stop: "Stop", resume: "Resume", first: "First", later: "Later",
     single_key: "Single-key shortcuts", key_help: "Keys",
-    freeze_list: "Pause list updates", thaw_list: "Resume list updates",
+    freeze_list: "🔄 List updates: on", thaw_list: "⏸ List updates: paused",
     paused: "paused", pause_hint: "Stop this turn now and mark the thread paused; Resume carries on",
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
     first_hint: "Start this one before the others waiting", later_hint: "Let the others waiting go first",
@@ -78,7 +78,7 @@ const I18N = {
     bp_title_default: "新しい会話の既定", bp_note_thread: "この会話の次のターンから切り替わります。",
     bp_note_default: "新しく始める会話はこの設定で動きます。会話ごとに選んだものが優先されます。", pause: "一時停止", stop: "停止", resume: "再開", first: "先に", later: "後回し",
     single_key: "1文字のショートカット", key_help: "キー一覧",
-    freeze_list: "一覧の自動更新を停止", thaw_list: "一覧の自動更新を再開",
+    freeze_list: "🔄 一覧の自動更新: オン", thaw_list: "⏸ 一覧の自動更新: 停止中",
     paused: "一時停止中", pause_hint: "いまのターンを止めて一時停止の印を付けます。「再開」で続きから",
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
     first_hint: "待っているほかのスレッドより先に始めます", later_hint: "待っているほかのスレッドを先にします",
@@ -308,6 +308,10 @@ function syncBoardScope() {
 let listPaused = false;
 function syncUpdates() {
   $("list-updates").textContent = listPaused ? T.thaw_list : T.freeze_list;
+  $("list-updates").classList.toggle("paused", listPaused);
+  // Settings may be folded: keep a paused list visible on its toggle.
+  const mark = document.querySelector(".nav-settings-paused");
+  if (mark) mark.textContent = listPaused ? "⏸" : "";
 }
 function backgroundRefresh() {
   if (!listPaused) return refresh(true);
@@ -717,7 +721,9 @@ function settingsGroup(items) {
       try { localStorage.setItem("navSettingsOpen", settingsOpen ? "1" : "0"); } catch { /* private mode */ }
       toggle.setAttribute("aria-expanded", String(settingsOpen));
       body.hidden = !settingsOpen;
-    } }, h("span", { text: "⚙️ " + T.settings }), h("span", { class: "nav-settings-caret", "aria-hidden": "true" }));
+    } }, h("span", { text: "⚙️ " + T.settings }),
+    h("span", { class: "nav-settings-state" }, h("span", { class: "nav-settings-paused", title: T.thaw_list, text: listPaused ? "⏸" : "" }),
+      h("span", { class: "nav-settings-caret", "aria-hidden": "true" })));
   return h("div", { class: "nav-settings" }, h("div", { class: "sep" }), toggle, body);
 }
 
@@ -751,6 +757,7 @@ function renderNav() {
     window.ConsoleNoteSearch.nav(),
     // What is set once and rarely touched folds under one "Settings" entry.
     settingsGroup([
+    $("list-updates"),
     window.ConsoleBackend.nav(),
     window.ConsoleBackend.childNav(),
     window.ConsoleBackend.parentNav ? window.ConsoleBackend.parentNav() : null,
@@ -1793,7 +1800,8 @@ function singleKeyDisabled(event) {
 }
 function toggleMenu(event) {
   const open = $("nav").classList.toggle("open");
-  if (open && event.detail === 0) $("list-updates").focus();
+  // Pause stays first for the keyboard while Settings is open; folded, the first view takes its place.
+  if (open && event.detail === 0) ($("list-updates").offsetParent ? $("list-updates") : $("nav-views").querySelector("button"))?.focus();
 }
 function wire() {
   $("single-key").checked = localStorage.getItem("singleKey") !== "off";
