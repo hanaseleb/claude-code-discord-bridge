@@ -30,6 +30,19 @@
 .hc-chip { background:var(--raise); padding:3px 9px; border-radius:12px; font-size:13px; }
 .hc-chip[data-status="needs_agent"] { color:var(--ai); }
 .hc-chip[data-status="needs_person"] { color:var(--me); }
+.hc-working:not([hidden]) {
+  display:flex; align-items:center; gap:8px; padding:6px 8px; font-size:13px; color:var(--ai);
+  border-bottom:1px solid var(--line);
+}
+.hc-working-bar {
+  position:relative; overflow:hidden; width:72px; height:4px; border-radius:2px; background:var(--raise);
+}
+.hc-working-bar::after {
+  content:""; position:absolute; inset:0 auto 0 0; width:40%; background:currentColor;
+  animation:hc-working 1.2s ease-in-out infinite;
+}
+@keyframes hc-working { from { transform:translateX(-100%); } to { transform:translateX(250%); } }
+@media (prefers-reduced-motion:reduce) { .hc-working-bar::after { animation:none; width:100%; } }
 .hc-error:not(:empty) { padding:8px; color:var(--err); }
 @media (max-width:900px) {
   .hc-bar .hc-toggle { display:inline-flex; }
