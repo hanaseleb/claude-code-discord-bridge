@@ -212,7 +212,7 @@ for (const engine of engines) {
 
 const file = '/console/api/files/42/' + 'a'.repeat(32) + '/report.HTML';
 const quote = {kind:'text', exact:'Original', prefix:'', suffix:'', start:0};
-async function viewer(t, engine, width) {
+async function viewer(t, engine, width, failures = 0) {
   const browser = await launchEngine(t, engine);
   const page = await browser.newPage({viewport:{width, height:800}});
   page.setDefaultTimeout(7000);
@@ -239,22 +239,60 @@ async function viewer(t, engine, width) {
     comment.status = data.body ? 'needs_agent' : 'resolved';
     return json({comment, delivery:data.anchor ? 'failed' : undefined});
   });
-  await page.route('**/static/html-live-frame.html', route =>
-    route.fulfill({...staticAsset('/static/html-live-frame.html'), headers:frameHeaders}));
-  await page.goto('http://console.test/');
+  let loads = 0;
+  await page.route('**/static/html-live-frame.html', route => {
+    if (++loads <= failures) return route.fulfill({status:502, contentType:'text/html', body:'Bad gateway'});
+    return route.fulfill({...staticAsset('/static/html-live-frame.html'), headers:frameHeaders});
+  });
+  await page.goto('http://console.test/', {timeout:30000});
   assert.ok(await page.evaluate(() => !!window.ConsoleHtmlComments));
-  await page.waitForFunction(() => ConsoleHtmlComments.enabled());
+  await page.waitForFunction(() => ConsoleHtmlComments.enabled(), null, {timeout:30000});
   await page.evaluate(path => {
     document.documentElement.lang = 'en';
+    const register = ConsoleNet.busy;
+    window.checks = new Set();
+    ConsoleNet.busy = check => {
+      checks.add(check);
+      const remove = register(check);
+      return () => { checks.delete(check); remove(); };
+    };
     ConsoleHtmlComments.button(path, 'report.HTML').click();
   }, file);
   const dialog = page.locator('.hc-dialog');
   const inner = dialog.frameLocator('iframe').frameLocator('iframe');
-  await inner.getByText('Original').waitFor();
-  return {page, dialog, inner, posts, doc};
+  if (failures < 2) await inner.getByText('Original').waitFor();
+  return {page, dialog, inner, posts, doc, loads:() => loads};
 }
 
 for (const engine of engines) {
+  test(engine + ' retries a transient loader error and bounds persistent failures', async t => {
+    const first = await viewer(t, engine, 1280, 1);
+    assert.equal(first.loads(), 2);
+    await first.page.close();
+    const {dialog, inner, loads} = await viewer(t, engine, 1280, 2);
+    await dialog.getByText('Could not load HTML').waitFor();
+    assert.equal(loads(), 2);
+    await dialog.getByText('Retry', {exact:true}).click();
+    await inner.getByText('Original').waitFor();
+    assert.equal(loads(), 3);
+  });
+
+  test(engine + ' draft replies block automatic sign-in reload until cleared or closed', async t => {
+    const {page, dialog} = await viewer(t, engine, 1280);
+    const busy = () => page.evaluate(() => [...checks].some(check => check()));
+    const reply = dialog.getByPlaceholder('Reply');
+    assert.equal(await busy(), false);
+    assert.equal(await reply.getAttribute('data-ephemeral'), '');
+    await reply.fill('Unsent');
+    assert.equal(await busy(), true);
+    await reply.fill('');
+    assert.equal(await busy(), false);
+    await reply.fill('Another draft');
+    await dialog.getByText('Close', {exact:true}).click();
+    await dialog.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(() => checks.size), 0);
+  });
+
   test(engine + ' comment viewer preserves a selection and drafts across rewrites', async t => {
     const {dialog, inner, posts, doc} = await viewer(t, engine, 1280);
     await dialog.getByText('Private reply').waitFor();
