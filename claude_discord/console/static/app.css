@@ -192,7 +192,7 @@ button.slash-now:hover { border-color: var(--accent); }
 .row.by-auto:not(.pinned):not(.sel):hover { background: color-mix(in srgb, var(--ai) 12%, var(--panel)); }
 .row.by-auto:not(.fresh) .title { color: color-mix(in srgb, var(--text) 82%, var(--ai)); }
 .tag.started-auto { white-space: nowrap; color: var(--ai); border-color: color-mix(in srgb, var(--ai) 55%, transparent);
-  background: color-mix(in srgb, var(--ai) 12%, transparent); }
+  background: color-mix(in srgb, var(--ai) 12%, var(--bg)); }
 /* Selection wins over unread and pinned state; inset outline never changes row size. */
 .row.sel, .row.fresh.sel, .row.pinned.sel {
   background: #192f50; border-left-color: #9cbcff;
