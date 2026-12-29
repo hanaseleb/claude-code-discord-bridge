@@ -17,6 +17,7 @@ const I18N = {
     bp_model_other: "other model, Enter", bp_default: "Default", bp_title_thread: "Backend for this conversation",
     bp_title_default: "Default for new conversations", bp_note_thread: "Applies from the next turn of this conversation.",
     bp_note_default: "New conversations start with this; a conversation's own choice wins.", pause: "Pause", stop: "Stop", resume: "Resume", first: "First", later: "Later",
+    freeze_list: "Pause list updates", thaw_list: "Resume list updates",
     paused: "paused", pause_hint: "Stop this turn now and mark the thread paused; Resume carries on",
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
     first_hint: "Start this one before the others waiting", later_hint: "Let the others waiting go first",
@@ -75,6 +76,7 @@ const I18N = {
     bp_model_other: "ほかのモデル名（Enter）", bp_default: "既定", bp_title_thread: "この会話のバックエンド",
     bp_title_default: "新しい会話の既定", bp_note_thread: "この会話の次のターンから切り替わります。",
     bp_note_default: "新しく始める会話はこの設定で動きます。会話ごとに選んだものが優先されます。", pause: "一時停止", stop: "停止", resume: "再開", first: "先に", later: "後回し",
+    freeze_list: "一覧の自動更新を停止", thaw_list: "一覧の自動更新を再開",
     paused: "一時停止中", pause_hint: "いまのターンを止めて一時停止の印を付けます。「再開」で続きから",
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
     first_hint: "待っているほかのスレッドより先に始めます", later_hint: "待っているほかのスレッドを先にします",
@@ -301,11 +303,19 @@ function syncBoardScope() {
   setTimeout(() => { state.scopeQueued = false; refresh(); }, 0);
 }
 // The timer's refresh. Polling on while a slow server has not answered only adds work to it.
+// Pause only background board requests. Explicit edits and thread messages still work.
+let listPaused = false;
+function syncUpdates() {
+  $("list-updates").textContent = listPaused ? T.thaw_list : T.freeze_list;
+}
+function backgroundRefresh() {
+  if (!listPaused) return refresh(true);
+}
 let pollStarted = 0;
 async function pollBoard() {
   if (pollStarted && Date.now() - pollStarted < POLL_GIVE_UP_MS) return;
   const mine = pollStarted = Date.now();
-  try { await refresh(); } finally { if (pollStarted === mine) pollStarted = 0; }
+  try { await backgroundRefresh(); } finally { if (pollStarted === mine) pollStarted = 0; }
 }
 let boardAsked = 0, boardShown = 0;
 // The signature is kept with the pages it describes: an answer that is dropped for another
@@ -315,7 +325,7 @@ function holdPages(data) {
   window.ConsoleBoards.onBoard(data.pages || []);
 }
 
-async function refresh() {
+async function refresh(background = false) {
   let boardResponseReceived = false;
   const mine = ++boardAsked;
   const openWhenAsked = state.open;
@@ -328,12 +338,12 @@ async function refresh() {
     const heldPages = window.ConsoleBoards.pages();
     const data = await api(boardPath(allDone));
     // Requests overlap: an answer older than the list on screen would undo it.
-    if (mine < boardShown) return;
+    if (mine < boardShown || (background === true && listPaused)) return;
     boardShown = mine;
     if (data?.pages) data.pages = window.ConsoleBoards.withKept(data.pages, heldPages);
     if (data?.delta) {
       data.items = window.ConsoleBoardDelta.merge(base, data.delta);
-      if (!data.items) { state.boardSig = ""; return refresh(); }
+      if (!data.items) { state.boardSig = ""; return refresh(background); }
     }
     if (!data || (!data.unchanged && !Array.isArray(data.items))) {
       const err = new Error("The board response is missing its items list");
@@ -357,7 +367,7 @@ async function refresh() {
     // The open item was left out as old and finished: fetch everything once before closing it.
     if (data.done_scope === "recent" && state.open && !data.items.some((i) => i.id === state.open)) {
       state.fetchAllFor = state.open;
-      return refresh();
+      return refresh(background);
     }
     // Set with the list it describes: a late "unchanged" must not put an older one back.
     state.boardSig = data.sig || null;
@@ -796,7 +806,7 @@ function renderList() {
   let group = null;
   for (const row of rows) {
     if (row.group !== undefined) { group = null; nodes.push(h("li", { class: row.cls || "group", text: row.group })); continue; }
-    if (row.node) { group = null; nodes.push(row.node); continue; }
+    if (row.node) { group = null; nodes.push(row.node.matches("li") ? row.node : h("li", {}, row.node)); continue; }
     const occurrence = occurrences.get(row.item.id) || 0;
     const node = rowNode({...row, rowKey: `${row.item.id}:${occurrence}`});
     if (row.treeCls) node.classList.add(...row.treeCls.split(" "));
@@ -894,14 +904,15 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
         onclick: (event) => { event.stopPropagation(); movePin(pinId, target, placement, event.currentTarget); },
       }, symbol))));
   const twisty = children
-    ? h("span", { class: "tw", onclick: (e) => { e.stopPropagation(); toggleCollapse(item.id); },
+    ? h("button", { class: "tw", type: "button", "aria-expanded": String(!state.collapsed.has(item.id)),
+        "aria-label": item.title || item.thread_name || item.id, onclick: (e) => { e.stopPropagation(); toggleCollapse(item.id); },
         text: state.collapsed.has(item.id) ? "▸" : "▾" })
     : (depth ? h("span", { class: "tw", text: "" }) : null);
   return h("li", {
     class: "row" + (family ? (depth ? " family-child" : " family-root") : "") + (window.ConsoleBulk?.has(item.id) ? " bulk-selected" : "") + (state.selected === item.id ? " sel" : "") + (item.bucket === "done" ? " done" : "") +
       (isUnread(item) ? " fresh" : "") + (isPinned(item) ? " pinned" : "") +
       (item.started_by ? ` by-${item.started_by}` : ""),
-    role: "option", "data-item-id": item.id, "aria-selected": state.selected === item.id ? "true" : "false",
+    "data-item-id": item.id, "aria-current": state.selected === item.id ? "true" : null,
     onclick: (event) => {
       if (window.ConsoleBulk?.click(event, item.id, rowKey)) return;
       // Open the row that was clicked; a child's detail links back to its parent.
@@ -909,12 +920,13 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
     },
   },
     h("span", {class:"row-select"}, window.ConsoleBulk?.checkbox(item,rowKey),
-      h("span", { class: "st", title: T.st[item.status], text: STATUS_ICON[item.status] || "·" })),
+      h("span", { class: "st", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" })),
     h("div", { class: "main", style: depth ? { paddingLeft: `${family ? Math.min(depth - 1, 2) * 10 + 12 : depth * 18}px` } : null },
-      h("div", { class: "title" }, twisty,
+      h("div", { class: "row-heading" }, twisty,
+        h("button", { class: "title", type: "button" },
         family ? window.ConsoleFamily.roleTag(depth) : null,
         state.selected === item.id ? h("span", {class:"selection-label",text: document.documentElement.lang === "ja" ? "▶ 選択中" : "▶ Selected"}) : null,
-        item.title || item.thread_name || item.id),
+        item.title || item.thread_name || item.id)),
       h("div", { class: "meta" }, ...meta),
       state.view === "focus" ? window.ConsoleFocus.note(item) : null,
       ...window.ConsoleBoards.chips(item),
@@ -1024,7 +1036,7 @@ function headParts(item) {
     onchange: (e) => patch(item.id, { title: e.target.value || null }) });
   const parts = [
     window.ConsoleSolo.active() ? null : h("button", { class: "icon-btn d-close", "aria-label": "close", onclick: closeItem }),
-    h("span", { class: "d-status", title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
+    h("span", { class: "d-status", role: "img", "aria-label": T.st[item.status] || item.status, title: T.st[item.status], text: STATUS_ICON[item.status] || "·" }),
     title,
     h("button", { class: "icon-btn only-narrow detail-nav-toggle", "aria-label": "Menu", onclick: () => $("nav").classList.toggle("open"), text: "☰" }),
     window.ConsoleLinks.button(item),
@@ -1717,6 +1729,7 @@ function setLanguage(language) {
   T = I18N[LANG];
   localStorage.setItem("lang", LANG);
   document.documentElement.lang = LANG;
+  syncUpdates();
   const url = new URL(location.href);
   url.searchParams.set("lang", LANG);
   history.replaceState(null, "", url);
@@ -1733,6 +1746,11 @@ function setLanguage(language) {
   refresh();
 }
 function wire() {
+  $("list-updates").onclick = () => {
+    listPaused = !listPaused;
+    syncUpdates();
+    if (!listPaused) { state.boardSig = ""; refresh(); }
+  };
   window.ConsoleQuickAsk.wire();
   $("social-settings").onclick = $("social-edit").onclick = window.ConsoleSocial.edit;
   $("capture-social").onchange = async e => {
@@ -1741,6 +1759,7 @@ function wire() {
     if (e.target.checked && !window.ConsoleSocial.targets().length) window.ConsoleSocial.edit();
   };
   window.ConsoleSocial.migrate();
+  syncUpdates();
   $("language-select").value = LANG;
   $("language-select").addEventListener("change", e => setLanguage(e.target.value));
   $("filter").placeholder = T.filter;
@@ -1835,7 +1854,7 @@ function wire() {
   document.addEventListener("visibilitychange", () => {
     clearInterval(timer);
     // Coming back always redraws, so the item on screen is marked read again.
-    if (!document.hidden) { state.boardSig = ""; refresh(); }
+    if (!document.hidden) { state.boardSig = ""; backgroundRefresh(); }
     timer = setInterval(pollBoard, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
   });
 }
@@ -1843,7 +1862,7 @@ function wire() {
 // Unsent replies of every item, not only the open one, survive a sign-in reload (net.js).
 window.ConsoleNet.keep("reply-drafts", () => (Object.keys(state.drafts).length ? state.drafts : null),
   (saved) => { for (const [k, v] of Object.entries(saved || {})) if (typeof v === "string" && !state.drafts[k]) state.drafts[k] = v; });
-window.addEventListener("console:reconnected", () => { state.boardSig = ""; refresh(); });
+window.addEventListener("console:reconnected", () => { state.boardSig = ""; backgroundRefresh(); });
 readHash();
 wire();
 window.ConsoleLinks.wire();
