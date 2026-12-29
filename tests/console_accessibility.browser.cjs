@@ -5,6 +5,26 @@ const { launchBrowser } = require('./console_browser.cjs');
 const { routeConsole } = require('./console_static.cjs');
 const { visitScreens } = require('../scripts/readme_screenshots.cjs');
 
+async function checkScreen(page) {
+  const failures = await page.evaluate(async () => {
+    const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+    const aa = await axe.run(document, { runOnly: { type: 'tag', values: tags } });
+    const enhanced = await axe.run(document, { runOnly: ['color-contrast-enhanced'] });
+    return [...aa.violations, ...enhanced.violations].flatMap(rule =>
+      rule.nodes.map(node => [rule.id, node.target, node.failureSummary]));
+  });
+  assert.deepEqual(failures, []);
+  const small = await page.evaluate(() => {
+    const min = innerWidth <= 700 ? 44 : 24;
+    return [...document.querySelectorAll('button,input,textarea,select,summary,a.btn,[role=button]')]
+      .filter(el => {
+        const {width, height} = el.getBoundingClientRect();
+        return width && height && getComputedStyle(el).visibility === 'visible' && (width < min || height < min);
+      }).map(el => el.outerHTML.slice(0, 120));
+  });
+  assert.deepEqual(small, []);
+}
+
 test('README Focus, Tree and phone meet AA and enhanced text contrast', async t => {
   const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
   // The Japanese fixtures translate the English samples in place.
@@ -12,24 +32,15 @@ test('README Focus, Tree and phone meet AA and enhanced text contrast', async t 
     await visitScreens(browser, language, async (page, name) => {
       await t.test(language + ' ' + name, async () => {
         await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-        const failures = await page.evaluate(async () => {
-          const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-          const aa = await axe.run(document, { runOnly: { type: 'tag', values: tags } });
-          const enhanced = await axe.run(document, { runOnly: ['color-contrast-enhanced'] });
-          return [...aa.violations, ...enhanced.violations].flatMap(rule =>
-            rule.nodes.map(node => [rule.id, node.target, node.failureSummary]));
-        });
-        assert.deepEqual(failures, []);
-        const small = await page.evaluate(() => {
-          const min = innerWidth <= 700 ? 44 : 24;
-          return [...document.querySelectorAll('button,input,textarea,select,summary,a.btn,[role=button]')]
-            .filter(el => {
-              const {width, height} = el.getBoundingClientRect();
-              return width && height && getComputedStyle(el).visibility === 'visible' && (width < min || height < min);
-            }).map(el => el.outerHTML.slice(0, 120));
-        });
-        assert.deepEqual(small, []);
+        await checkScreen(page);
       });
+      if (name === 'console-focus.png') {
+        await t.test(language + ' selected automatic candidate', async () => {
+          await page.evaluate(() => { closeItem(); setView('candidate'); });
+          await page.locator('.row.sel .started-auto').first().waitFor();
+          await checkScreen(page);
+        });
+      }
     });
   }
 });
