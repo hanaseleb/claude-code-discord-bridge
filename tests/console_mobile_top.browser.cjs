@@ -58,6 +58,25 @@ test('phone: the list starts in the upper part of the screen',async t=>{
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'nothing overflows sideways');
 });
 
+test('phone: a tall page under the header does not squeeze it',async t=>{
+ const page=await open(t,390);
+ // The goals page and an open keyboard leave the header less room than it needs.
+ await page.evaluate(()=>{const d=document.createElement('div');d.style.cssText='flex:none;height:2000px';
+  document.querySelector('.list-head').after(d);});
+ const head=await page.locator('.list-head').boundingBox();
+ assert.ok(head.height>=44,`the header keeps its icons (${head.height}px)`);
+});
+
+test('Fluent: the goal page\'s highlighted action keeps its light fill under dark text',async t=>{
+ const page=await open(t,390);
+ await page.evaluate(()=>{document.documentElement.classList.add('preview-fluent');
+  document.body.insertAdjacentHTML('beforeend','<div data-section="attention"><div class="pb-line"><div class="pb-main"><button class="btn" id="att">x</button></div></div></div><button class="btn primary" id="pri">y</button>');});
+ const css=sel=>page.locator(sel).evaluate(e=>{const s=getComputedStyle(e);return [s.color,s.backgroundColor];});
+ const [fg,bg]=await css('#att');
+ assert.notEqual(bg,'rgb(41, 41, 41)',`the highlighted action is not drawn as a plain button (${fg} on ${bg})`);
+ assert.equal((await css('#pri'))[1],'rgb(14, 81, 142)','a primary button keeps the Fluent brand fill');
+});
+
 test('phone: the filter opens from its icon, with "show done" beside it',async t=>{
  const page=await open(t,390);
  const toggle=page.locator('#filter-toggle');
