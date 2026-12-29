@@ -148,3 +148,28 @@ test('Fluent toggles in place and preserves status names, messages and newly dra
   assert.equal(await page.locator('.fluent-text').count(), 0);
   assert.deepEqual(posts, [{enabled: true}, {enabled: false}]);
 });
+
+test('Fluent also draws the workspace path, thread notes and every live status as icons', async t => {
+  const browser = await launchBrowser(t);
+  const {page} = await open(browser, {width: 1440, height: 1000}, {fluent: true});
+  await page.locator('#nav-settings-toggle').click();
+  await page.locator('.nav-devpreview-btn').click();
+  const sample = await page.evaluateHandle(() => {
+    const sample = document.createElement('div');
+    const live = ['💭', '📖', '✏️', '⌨️', '🌐', '🔧', '🪝', '🗜️', '⏳', '⚠️']
+      .map(e => `<button class="live-toggle"><span class="live-status">${e} 作業中…</span></button>`).join('');
+    sample.innerHTML = '<details><summary class="ws-pane-summary"><span class="ws-pane-path">🗂️ Personal/x</span>' +
+      '<span class="dim ws-pane-first">サイドバーの「⚙️ 設定」</span></summary></details>' +
+      '<details><summary class="tnotes-summary"><span>📝 このスレッドで変更したノート</span></summary></details>' + live;
+    document.body.append(sample);
+    return sample;
+  });
+  await page.locator('#dp-fluent').click();
+  await page.waitForSelector('html.preview-fluent');
+  const drawn = sel => sample.evaluate((el, sel) => [...el.querySelectorAll(sel)].map(n => n.querySelectorAll('svg').length), sel);
+  assert.deepEqual(await drawn('.ws-pane-path'), [1]);
+  assert.deepEqual(await drawn('.tnotes-summary'), [1]);
+  assert.deepEqual(await drawn('.live-status'), Array(10).fill(1));
+  // The workspace summary line is the project's own words, so its emoji stays as written.
+  assert.deepEqual(await drawn('.ws-pane-first'), [0]);
+});
