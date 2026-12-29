@@ -33,6 +33,24 @@ go under **Lost their place** too. An identical replacement in the same slot is
 indistinguishable from the original. Check highlights after reordering duplicate rows or
 charts without text.
 
+## Edit without starting an agent turn
+
+Choose **Edit** and tap an element. Type directly in a plain text element, or use
+**HTML** to change the selected element’s contents, including nested markup.
+On phones the HTML field opens from the bottom. **Apply** previews the change.
+The arrows move an element among its siblings. **Duplicate** copies its source,
+including any IDs, and **Delete** removes it. Check IDs when duplicating.
+
+**Save** writes the changed source ranges and returns to comments. Reopen **Edit**
+and choose **Undo** to restore the version before the last save. If another writer
+changed the file, reopen it before editing again. A save does not notify the agent.
+Scripts run again when the file reopens. Only edit HTML you trust.
+
+Editing requires UTF-8 and explicit source elements. Generated nodes and elements
+without a matching end tag (except void elements) have no editable range. Newly
+inserted markup becomes selectable on reopening. The editor reserves `data-hc-id`
+and bounds parsing to 100,000 elements and 180 levels of nesting.
+
 ## Prepare a file
 
 Use an agent-delivered `.html` or `.htm` file up to 10 MiB. Larger files return HTTP 413

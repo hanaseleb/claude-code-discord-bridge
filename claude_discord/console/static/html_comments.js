@@ -54,6 +54,88 @@ window.ConsoleHtmlComments = (() => {
   const quote = a => h("blockquote", { text: a.kind === "text"
     ? [...a.exact].slice(0, 200).join("") : "<" + a.tag + "> " + a.text });
 
+  // A slot always refers to one original element. Moving or cloning changes its
+  // contents; untouched gaps, quotes, script bodies and image URLs stay literal.
+  function draft(tree) {
+    const nodes = new Map(), places = new Map(), typing = [];
+    let serial = -1;
+    function prepare(parts) {
+      return parts.map(item => {
+        if (typeof item === "string") return item;
+        item.parts = prepare(item.parts);
+        return {id:item.id, items:[item]};
+      });
+    }
+    const root = prepare(tree);
+    const render = parts => parts.map(p => typeof p === "string" ? p :
+      p.items.map(n => n.opening + render(n.parts) + n.closing).join("")).join("");
+    function index(parts) {
+      const siblings = [];
+      for (const slot of parts) if (typeof slot !== "string") {
+        for (const node of slot.items) {
+          nodes.set(node.id,node);
+          places.set(node,{slot,siblings});
+          siblings.push(node);
+          index(node.parts);
+        }
+      }
+    }
+    index(root);
+    for (const n of nodes.values()) {
+      if (n.closing && n.parts.length === 1 && !n.parts[0].includes("<")) typing.push(n.id);
+    }
+    function neighbor(node, offset) {
+      const {siblings} = places.get(node);
+      return siblings[siblings.indexOf(node)+offset];
+    }
+    function change(node, op, html) {
+      const {slot} = places.get(node);
+      const at = slot.items.indexOf(node);
+      const message = {id:node.id,op};
+      if (op === "html" || op === "text") {
+        node.parts = [html];
+        message.html = html;
+      } else if (op === "duplicate") {
+        const copy = structuredClone(node);
+        message.ids = {};
+        function rename(n) {
+          message.ids[n.id] = n.id = serial--;
+          for (const p of n.parts) if (typeof p !== "string") p.items.forEach(rename);
+        }
+        rename(copy);
+        slot.items.splice(at+1,0,copy);
+      } else if (op === "remove") slot.items.splice(at,1);
+      else {
+        const other = neighbor(node,op === "up" ? -1 : 1);
+        const target = places.get(other).slot;
+        const to = target.items.indexOf(other);
+        target.items[to] = node;
+        slot.items[at] = other;
+        target.dirty = true;
+        message.other = other.id;
+      }
+      slot.dirty = true;
+      if (op !== "text") {
+        nodes.clear();
+        places.clear();
+        index(root);
+      }
+      return message;
+    }
+    function patches() {
+      const result = [];
+      function visit(parts) {
+        for (const p of parts) if (typeof p !== "string") {
+          if (p.dirty) result.push([p.id,render([p])]);
+          else visit(p.items[0].parts);
+        }
+      }
+      visit(root);
+      return result;
+    }
+    return {nodes,typing,neighbor,render,change,patches};
+  }
+
   function open(path, name) {
     const thread = owner(path);
     if (!enabled() || !thread) return;
@@ -74,11 +156,158 @@ window.ConsoleHtmlComments = (() => {
     toggle.classList.add("hc-toggle");
     const text = btn(tr("文字を選択", "Select text"), () => setMode("text"));
     const pick = btn(tr("要素を選択", "Pick element"), () => setMode("pick"));
-    const dialog = h("dialog", { class: "hc-dialog", "aria-label": name },
-      h("div", { class: "hc-bar" }, h("strong", { text: name }), text, pick, toggle,
+    let model, port, selected, saving = false, dirty = false, original = "", generation = 0;
+    const edit = btn(tr("編集","Edit"), startEdit);
+    edit.disabled = true;
+    const save = btn(tr("保存","Save"), () => persist(false));
+    const undo = btn(tr("元に戻す","Undo"), () => persist(true));
+    const back = btn(tr("コメントに戻る","Back to comments"), () => leave(false));
+    const up = btn("↑", () => change("up"));
+    const down = btn("↓", () => change("down"));
+    up.setAttribute("aria-label","↑");
+    down.setAttribute("aria-label","↓");
+    up.title = tr("上へ","Move up");
+    down.title = tr("下へ","Move down");
+    const markup = btn("HTML", () => { panel.classList.add("shown"); box.focus(); });
+    const tools = h("div",{class:"hc-tools",hidden:true},up,down,
+      btn(tr("複製","Duplicate"),()=>change("duplicate")),markup,
+      btn(tr("削除","Delete"),()=>change("remove")));
+    const hint = h("span",{role:"status"});
+    const box = h("textarea",{"data-ephemeral":"",spellcheck:"false",rows:12,
+      "aria-label":tr("選択要素のHTMLを直接編集","Selected element HTML")});
+    const apply = btn(tr("適用","Apply"),applyHTML);
+    const panel = h("div",{class:"hc-side hc-source",hidden:true},
+      h("strong",{text:box.getAttribute("aria-label")}),box,
+      h("div",{class:"hc-actions"},btn(tr("キャンセル","Cancel"),()=>{
+        box.value = original;
+        panel.classList.remove("shown");
+        controls();
+      }),apply));
+    const editingBar = h("div",{class:"hc-bar hc-edit",hidden:true},back,undo,save,tools,hint);
+    const pending = () => dirty || box.value !== original;
+    function controls() {
+      save.disabled = saving || !pending();
+      apply.disabled = saving || box.value === original;
+      back.disabled = saving;
+    }
+    box.addEventListener("input", controls);
+    function applyHTML() {
+      if (!apply.disabled && selected) change("html",box.value);
+      panel.classList.remove("shown");
+    }
+    function choose(node,canType) {
+      selected = node;
+      tools.hidden = !node;
+      panel.hidden = !node?.closing;
+      box.value = node ? model.render(node.parts) : "";
+      original = box.value;
+      controls();
+      if (!node) return;
+      hint.textContent = canType ? tr("文字を直接編集できます","Edit text in place") : "";
+      up.disabled = !model.neighbor(node,-1);
+      down.disabled = !model.neighbor(node,1);
+      markup.disabled = !node.closing;
+    }
+    function change(op,html) {
+      if (!selected || saving) return;
+      if (op !== "html" && box.value !== original) applyHTML();
+      const msg = model.change(selected,op,html);
+      dirty = true;
+      port.postMessage(msg);
+      if (op === "html") original = box.value;
+      if (op === "remove") { choose(null); hint.textContent = ""; }
+      controls();
+    }
+    function connect(channel) {
+      port = channel;
+      port.onmessage = ({data}) => {
+        if (!model || saving || !data || channel !== port) return;
+        if (data.ready) {
+          ready = true;
+          acknowledge?.(true);
+          return;
+        }
+        const node = model.nodes.get(data.id);
+        if (typeof data.text === "string") {
+          if (node !== selected || !node?.closing || node.parts.length !== 1 ||
+              typeof node.parts[0] !== "string" || node.parts[0].includes("<")) return;
+          const value = data.text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+          model.change(node,"text",value);
+          box.value = value;
+          original = box.value;
+          dirty = true;
+          controls();
+          return;
+        }
+        if (box.value !== original) applyHTML();
+        choose(model.nodes.get(data.id),data.canType);
+        if (!node) hint.textContent = tr("自動生成された要素などは編集できません","This element cannot be edited");
+      };
+      port.postMessage({init:model.typing,ratio});
+    }
+    async function startEdit() {
+      edit.disabled = true;
+      generation++;
+      clearTimeout(timer);
+      try {
+        const info = await api(endpoint+"/edit?"+new URLSearchParams({path}));
+        if (!dialog.open) return;
+        model = draft(info.tree);
+        revision = info.revision;
+        error.textContent = "";
+        undo.disabled = !info.canUndo;
+        hint.textContent = tr("編集する要素をタップ","Select an element");
+        choose(null);
+        show(false);
+        side.hidden = bar.hidden = true;
+        editingBar.hidden = false;
+        if (!await replace(revision) && model) {
+          leave(true);
+          error.textContent = tr("編集画面を開けませんでした。もう一度お試しください","Could not load editor. Try again.");
+        }
+      } catch (err) { leave(true); error.textContent = err.message; }
+    }
+    function discard() {
+      return !saving && (!pending() || confirm(tr("未保存の変更を破棄しますか？","Discard unsaved changes?")));
+    }
+    function leave(force) {
+      if (!force && !discard()) return;
+      acknowledge?.(false);
+      port?.close();
+      port = model = null;
+      dirty = ready = false;
+      choose(null);
+      panel.classList.remove("shown");
+      editingBar.hidden = true;
+      bar.hidden = side.hidden = false;
+      revision = "";
+      error.textContent = "";
+      generation++;
+      if (dialog.open) poll();
+    }
+    async function persist(revert) {
+      if (saving || (revert && !discard())) return;
+      if (!revert) applyHTML();
+      const body = {path,revision,...(revert ? {undo:true} : {patches:model.patches()})};
+      saving = true;
+      controls();
+      editingBar.inert = stage.inert = panel.inert = true;
+      try {
+        await api(endpoint+"/edit",{method:"POST",body});
+        leave(true);
+      } catch (err) {
+        error.textContent = err.message;
+      } finally {
+        saving = editingBar.inert = stage.inert = panel.inert = false;
+        controls();
+      }
+    }
+    const bar = h("div", { class: "hc-bar" }, h("strong", { text: name }), text, pick, toggle, edit,
         h("a", { class: "btn", text: tr("スレッド", "Thread"), href: "/#focus/" + thread, target: "_blank", rel: "noopener" }),
-        btn(tr("閉じる", "Close"), () => dialog.close())),
-      working, error, h("div", { class: "hc-main" }, stage, side));
+        btn(tr("閉じる", "Close"), () => { if (discard()) dialog.close(); }));
+    const dialog = h("dialog", { class: "hc-dialog", "aria-label": name },
+      bar, editingBar,
+      working, error, h("div", { class: "hc-main" }, stage, side, panel));
 
     function show(visible) {
       side.classList.toggle("shown", visible);
@@ -193,9 +422,13 @@ window.ConsoleHtmlComments = (() => {
       }) });
     }
 
-    function receive({ source, data }) {
+    function receive({ source, data, ports }) {
       if (!dialog.open || !source || !data) return;
       if (source !== inner()) return;
+      if (model && !(restore && data.type === "scroll")) {
+        if (!port && data.type === "editor" && ports[0]) connect(ports[0]);
+        return;
+      }
       switch (data.type) {
         case "ready":
           if (ready) return;
@@ -256,6 +489,7 @@ window.ConsoleHtmlComments = (() => {
 
     // One frame loaded by URL: iOS Safari left a srcdoc frame nested in a sandboxed frame blank.
     async function replace(next) {
+      const epoch = generation;
       if (ready) {
         ratio = await new Promise(resolve => {
           const fallback = setTimeout(() => resolve(ratio), 400);
@@ -264,12 +498,14 @@ window.ConsoleHtmlComments = (() => {
         });
         restore = null;
       }
-      if (!dialog.open) return;
+      if (!dialog.open || epoch !== generation) return false;
       ready = false;
-      const src = "/console/api" + endpoint + "/view?" + new URLSearchParams({ path, rev: next });
+      const src = "/console/api" + endpoint + "/view?" + new URLSearchParams({ path, rev: next, ...(model ? {edit:1} : {}) });
       // The overlay reports ready on the document's load; an error page never does.
       for (let attempt = 0; attempt < 2; attempt++) {
         const loader = h("iframe", { title: name, sandbox: "allow-scripts", src });
+        port?.close();
+        port = null;
         frame = loader;
         const accepted = await new Promise(resolve => {
           let timeout = setTimeout(() => finish(false), 15000);
@@ -286,7 +522,7 @@ window.ConsoleHtmlComments = (() => {
           }, { once: true });
           stage.replaceChildren(loader);
         });
-        if (!dialog.open) return false;
+        if (!dialog.open || epoch !== generation) return false;
         if (accepted) return true;
       }
       frame = null;
@@ -301,23 +537,26 @@ window.ConsoleHtmlComments = (() => {
     }
 
     async function poll() {
-      const version = writes;
+      const version = writes, epoch = generation;
       try {
         const data = await api(endpoint + "?" + new URLSearchParams({ path, since: revision }));
-        if (!dialog.open) return;
+        if (!dialog.open || generation !== epoch) return;
         setBusy(data.working === true);
         let changed = false;
         if (version === writes) for (const comment of data.comments) changed = update(comment) || changed;
         if (typeof data.html === "string") {
+          edit.disabled = true;
           if (!await replace(data.revision)) return;
+          edit.disabled = false;
           revision = data.revision;
         } else if (changed) highlight();
       } catch (err) { error.textContent = err.message; }
-      if (dialog.open) timer = setTimeout(poll, 2500);
+      if (dialog.open && generation === epoch) timer = setTimeout(poll, 2500);
     }
 
     dialog.addEventListener("keydown", e => e.stopPropagation());
     dialog.addEventListener("cancel", e => {
+      if (model) { e.preventDefault(); leave(false); return; }
       if (!compose.hidden || mode === "pick") {
         e.preventDefault();
         if (mode === "pick") setMode("text");
@@ -325,8 +564,9 @@ window.ConsoleHtmlComments = (() => {
       }
     });
     const unregister = window.ConsoleNet.busy(() =>
-      Array.from(dialog.querySelectorAll("textarea")).some(box => box.value.length > 0));
+      pending() || Array.from(dialog.querySelectorAll("textarea:not(.hc-source textarea)")).some(box => box.value.length > 0));
     dialog.addEventListener("close", () => {
+      port?.close();
       unregister();
       acknowledge?.(false);
       clearTimeout(timer);

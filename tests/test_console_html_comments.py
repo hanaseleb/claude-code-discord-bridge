@@ -294,3 +294,101 @@ def test_overlay_cannot_leave_script_data_state():
         insert_overlay("<p>", "a('</SCRIPT>')")
     with pytest.raises(ValueError):
         insert_overlay("<p>", "a('<!--')")
+
+
+EDIT = URL + "/edit"
+
+
+async def test_edit_source_and_undo(review):
+    client, _, file, deliver = review
+    script = b"<script>document.querySelector('div').append('generated')</script>"
+    raw = b"<!doctype html>\r\n<div><p CLASS='x'>old</p>\r\n" + script + b"</div>"
+    file.write_bytes(raw)
+    data = await (await client.get(EDIT, params={"path": REF}, headers=AUTH)).json()
+    assert data["revision"] == hashlib.sha256(raw).hexdigest()
+    view = await client.get(
+        VIEW, params={"path": REF, "edit": "1", "rev": data["revision"]}, headers=AUTH
+    )
+    html = await view.text()
+    assert 'data-hc-id="1"' in html and script.decode() in html
+    body = {"path": REF, "revision": data["revision"], "patches": [[1, "<p CLASS='x'>新</p>"]]}
+    res = await client.post(EDIT, headers=WRITE, json=body)
+    assert res.status == 200
+    assert file.read_bytes() == raw.replace(b"old", "新".encode())
+    assert (await client.post(EDIT, headers=WRITE, json=body)).status == 409
+    undo = {"path": REF, "revision": (await res.json())["revision"], "undo": True}
+    assert (await client.post(EDIT, headers=WRITE, json=undo)).status == 200
+    assert file.read_bytes() == raw
+    deliver.assert_not_awaited()
+
+
+async def test_edit_rejects_untrusted_requests(review):
+    client, settings, file, _ = review
+    file.write_bytes(b"<div><p>x</p></div>")
+    body = {
+        "path": REF,
+        "revision": hashlib.sha256(file.read_bytes()).hexdigest(),
+        "patches": [[1, ""]],
+    }
+    assert (await client.post(EDIT, json=body)).status in {401, 403}
+    for path in [
+        REF.replace("/42/", "/0/"),
+        REF.replace("/42/", "/43/"),
+        REF.replace("report", "..%2Freport"),
+    ]:
+        assert (await client.post(EDIT, headers=WRITE, json={**body, "path": path})).status == 404
+    for patches in [[], [[0, ""], [1, ""]], [[True, ""]], [[1, 4]], [[99, ""]], [[-1, ""]]]:
+        assert (
+            await client.post(EDIT, headers=WRITE, json={**body, "patches": patches})
+        ).status == 400
+    settings.get.return_value = None
+    assert (await client.post(EDIT, headers=WRITE, json=body)).status == 404
+    assert file.read_bytes() == b"<div><p>x</p></div>"
+
+
+async def test_edit_size_boundaries_and_stale_undo(review):
+    client, _, file, _ = review
+    file.write_bytes(b"<p>ok</p>")
+    body = {"path": REF, "revision": hashlib.sha256(file.read_bytes()).hexdigest()}
+    full = "<p>" + "x" * (10 * 1024 * 1024 - 7) + "</p>"
+    for value, status in [(full + "x", 413), (full, 200)]:
+        res = await client.post(EDIT, headers=WRITE, json={**body, "patches": [[0, value]]})
+        assert res.status == status
+    assert file.read_bytes() == full.encode()
+    file.write_bytes(b"updated by agent")
+    undo = {"path": REF, "revision": hashlib.sha256(file.read_bytes()).hexdigest(), "undo": True}
+    assert (await client.post(EDIT, headers=WRITE, json=undo)).status == 409
+    assert file.read_bytes() == b"updated by agent"
+
+
+async def test_edit_refuses_symlink_and_invalid_utf8(review):
+    client, _, file, _ = review
+    file.unlink()
+    other = file.with_name("other.html")
+    other.write_bytes(b"<p>x</p>")
+    file.symlink_to(other)
+    assert (await client.get(EDIT, params={"path": REF}, headers=AUTH)).status == 404
+    file.unlink()
+    file.write_bytes(b"<p>\xff</p>")
+    assert (await client.get(EDIT, params={"path": REF}, headers=AUTH)).status == 400
+
+
+def test_source_offsets_preserve_multibyte_gaps_and_images():
+    from claude_discord.console.html_edit import Source
+
+    html = "\ufeff😀\r\n<main>あ<img src='a.png'>\n<p>文</p></main>"
+    src = Source(html)
+    assert src.marked().count("data-hc-id=") == 3
+    assert src.patch([[2, "<p>変更</p>"]]) == html.replace("文", "変更").encode()
+
+
+async def test_edit_rejects_changes_by_agent_and_mismatched_view(review):
+    client, _, file, _ = review
+    file.write_bytes(b"<p>before</p>")
+    rev = hashlib.sha256(file.read_bytes()).hexdigest()
+    file.write_bytes(b"<p>agent</p>")
+    res = await client.get(VIEW, params={"path": REF, "edit": "1", "rev": rev}, headers=AUTH)
+    assert res.status == 409
+    body = {"path": REF, "revision": rev, "patches": [[0, "<p>human</p>"]]}
+    assert (await client.post(EDIT, headers=WRITE, json=body)).status == 409
+    assert file.read_bytes() == b"<p>agent</p>"

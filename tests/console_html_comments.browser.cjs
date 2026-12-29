@@ -433,3 +433,57 @@ for (const engine of engines) {
     await dialog.waitFor({state:'detached'});
   });
 }
+
+for (const engine of engines) for (const width of [1280, 390]) test(engine + ' source edit, structural tools and undo at ' + width, async t => {
+  const {page, dialog, inner, doc} = await viewer(t, engine, width);
+  let raw = '<section><p>Original</p>\r\n<p>Second</p></section><script>document.body.insertAdjacentHTML("beforeend","<i>dynamic</i>")</script>';
+  const original = raw;
+  const source = (op, patches = []) => execFileSync(existsSync(python) ? python : 'python3', ['-c', `
+import sys,json
+from pathlib import Path
+from claude_discord.console.html_edit import Source
+from claude_discord.console.html_comments import insert_overlay
+html,op,patches=json.load(sys.stdin)
+src=Source(html)
+if op=="view": print(insert_overlay(src.marked(),Path("claude_discord/console/static/html_editor.js").read_text()))
+if op=="tree": print(json.dumps(src.tree()))
+if op=="patch": sys.stdout.buffer.write(src.patch(patches))
+`],{cwd:root,encoding:'utf8',input:JSON.stringify([raw,op,patches])});
+  await page.route('**/html-comments/edit*', route => {
+    if (route.request().method()==='GET') return route.fulfill({json:{revision:doc.revision,tree:JSON.parse(source('tree')),canUndo:raw!==original}});
+    const body=route.request().postDataJSON();
+    assert.equal(body.revision,doc.revision);
+    raw=body.undo ? original : source('patch',body.patches);
+    doc.revision=String(Number(doc.revision)+1);
+    return route.fulfill({json:{revision:doc.revision}});
+  });
+  await page.route('**/html-comments/view?*',route => route.fulfill({headers:frameHeaders,
+    body:route.request().url().includes('edit=1') ? source('view') : inject(raw)}));
+  const click = name => dialog.getByRole('button',{name,exact:true}).click();
+  await click('Edit');
+  await inner.locator('i').click();
+  await dialog.getByText(/cannot be edited/).waitFor();
+  await inner.locator('p').first().click();
+  await inner.locator('[contenteditable]').fill('New & fresh');
+  await click('↓');
+  await inner.locator('p').nth(1).filter({hasText:'New'}).waitFor();
+  await click('↑');
+  await click('Duplicate');
+  await inner.locator('p').nth(2).waitFor();
+  await click('Delete');
+  await inner.locator('p').nth(2).waitFor({state:'detached'});
+  await inner.getByText('Second').click();
+  await click('HTML');
+  await dialog.locator('.hc-source textarea').fill('<b>Bold</b>');
+  await click('Apply');
+  await inner.locator('b').waitFor();
+  assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
+  await click('Save');
+  await dialog.getByRole('button',{name:'Edit',exact:true}).waitFor();
+  assert.equal(raw,original.replace('Original','New &amp; fresh').replace('Second','<b>Bold</b>'));
+  await inner.getByText('New & fresh').waitFor();
+  await click('Edit');
+  await click('Undo');
+  await inner.getByText('Original').waitFor();
+  assert.equal(raw,original);
+});

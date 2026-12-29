@@ -26,12 +26,13 @@ from ..html_comment import (
     parse_anchor,
     parse_body,
 )
+from . import html_edit
 from .board_preview import HTML_COMMENTS
 from .files import resolve_file
 from .http_helpers import error_response, json_object
 
 logger = logging.getLogger(__name__)
-LIMIT = 10 * 1024 * 1024  # A document; agents' reports with embedded data reach several MB.
+LIMIT = html_edit.LIMIT  # A document; agents' reports with embedded data reach several MB.
 _IMAGE_LIMIT = 2 * 1024 * 1024  # One inlined sibling image.
 _MAX_EMBEDDED = 8 * 1024 * 1024  # Count encoded bytes per occurrence, including repeated URLs.
 _TYPES = {
@@ -241,10 +242,13 @@ class HtmlCommentRoutes:
     def __init__(self, server: Any, identity: Callable[[web.Request], str]):
         self.server = server
         self.identity = identity
+        self.edit_lock = asyncio.Lock()
 
     def register(self, router: web.UrlDispatcher, prefix: str) -> None:
         base = prefix + "/html-comments"
         router.add_get(base, self.handle)
+        router.add_get(base + "/edit", self.edit)
+        router.add_post(base + "/edit", self.edit)
         router.add_get(base + "/view", self.view)
         router.add_post(base, self.handle)
         router.add_post(base + "/{id}/replies", self.handle)
@@ -263,6 +267,36 @@ class HtmlCommentRoutes:
             pass
         return None
 
+    async def edit(self, request: web.Request) -> web.Response:
+        if not await HTML_COMMENTS.active(self.server._settings_repo()):
+            return error_response("Preview disabled", 404)
+        body = None
+        path = request.query.get("path")
+        if request.method == "POST":
+            body, error = await json_object(request.clone(client_max_size=LIMIT * 6 + 4096))
+            if error is not None:
+                return error
+            path = body.get("path")
+        try:
+            async with self.edit_lock:
+                file = (
+                    await asyncio.to_thread(self._resolve, path) if isinstance(path, str) else None
+                )
+                if not file:
+                    return error_response("Unknown file", 404)
+                result = await asyncio.to_thread(html_edit.edit, file, body)
+                return web.json_response(result, headers={"Cache-Control": "no-store"})
+        except FileExistsError:
+            return error_response(
+                "ファイルが更新されました。開き直してください / Reload changed file", 409
+            )
+        except OverflowError:
+            return error_response("HTML exceeds 10 MiB", 413)
+        except ValueError:
+            return error_response("Invalid HTML edit", 400)
+        except OSError:
+            return error_response("File unavailable", 404)
+
     async def view(self, request: web.Request) -> web.Response:
         """The document itself, loaded by URL into the viewer's one sandboxed frame."""
         if not await HTML_COMMENTS.active(self.server._settings_repo()):
@@ -271,14 +305,28 @@ class HtmlCommentRoutes:
         if file is None:
             return error_response("Unknown file", 404)
         try:
-            html = await asyncio.to_thread(lambda: _html(file, _read(file)))
+            editing = request.query.get("edit") == "1"
+
+            def render() -> str:
+                data = _read(file)
+                if editing:
+                    if html_edit.digest(data) != request.query.get("rev"):
+                        raise FileExistsError
+                    data = html_edit.Source(data.decode()).marked().encode()
+                return _html(file, data)
+
+            html = await asyncio.to_thread(render)
+        except FileExistsError:
+            return error_response("Reload changed file", 409)
         except ValueError:
             return error_response("File too large", 413)
         except OSError:
             return error_response("Unknown file", 404)
         # Read per request: a static-only deploy does not restart the relay.
         static = self.server._static
-        overlay = static.read(static.directory / "html_overlay.js")[0].decode()
+        overlay = static.read(
+            static.directory / ("html_editor.js" if editing else "html_overlay.js")
+        )[0].decode()
         headers = {**VIEW_HEADERS, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
         return web.Response(
             text=insert_overlay(html, overlay),
