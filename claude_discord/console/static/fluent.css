@@ -23,6 +23,7 @@
   --indicator: 2px;
   --focus: var(--indicator) solid var(--text);
   --selected: #2b2b2b;
+  --target: 24px;
   line-height: 1.5;
 }
 .preview-fluent body, .preview-fluent .family-tasks, .preview-fluent .family-tasks * { line-height: 1.5; }
@@ -101,14 +102,20 @@
 }
 .preview-fluent :focus-visible { outline: var(--focus) !important; outline-offset: var(--indicator) !important; }
 .preview-fluent input[type=checkbox] { width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
-.preview-fluent .linkish.sit-thread { min-height: 24px; }
+/* Match the Console phone breakpoint for enhanced touch targets. */
+.preview-fluent :is(.nav-fold, .slots-step, .guide-link, .slot-btn, .team-parent-mode,
+  .family-heading, .family-open, .sit-thread, .thread-group-toggle) {
+  min-height: var(--target); min-width: var(--target);
+}
 @media (max-width: 700px) {
-  .preview-fluent :is(button, select, input:not([type=hidden]), textarea, summary, [role=button], a.btn) {
-    min-height: 44px; min-width: 44px;
+  :root.preview-fluent { --target: 44px; }
+  .preview-fluent :is(button, select, input:not([type=hidden]), summary, [role=button], a.btn) {
+    min-height: var(--target); min-width: var(--target);
   }
+  .preview-fluent .capture #capture-send { min-height: var(--target); }
   /* Keep the 44px hit area and draw a smaller mark in the list gutter. */
   .preview-fluent .row .bulk-check {
-    appearance: none; width: 44px; height: 44px; margin: 0;
+    appearance: none; width: var(--target); height: var(--target); margin: 0;
     display: grid; place-items: center;
   }
   .preview-fluent .bulk-check::before {
