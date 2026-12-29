@@ -678,7 +678,11 @@ html:not(.ai-open) .ai-detail { display: none !important; }
   border: 0 !important; background: none; margin: 0; padding: 7px 10px; border-radius: 6px; font-size: inherit; }
 .nav .nav-settings-body :is(.nav-backend, .nav-automation, #list-updates:not(.paused), #social-settings, .nav-auth, .nav-about) { color: var(--text); }
 .nav .nav-settings-body :is(.nav-backend, .nav-automation, #list-updates, .nav-devpreview-btn, #social-settings, .nav-auth, .nav-about):hover { background: var(--raise); }
-.nav .nav-settings-body .slots { padding: 7px 10px; font-size: inherit; color: var(--text); }
+/* On a phone the label wraps rather than pushing the −/+ onto a line of their own. */
+.nav .nav-settings-body .slots { padding: 7px 10px; font-size: inherit; color: var(--text); flex-wrap: nowrap; }
+.nav .nav-settings-body .slots-text { min-width: 0; text-wrap: balance; }
+/* The badge drops below a long label instead of squeezing it to one word a line. */
+.nav .nav-settings-body .nav-devpreview-btn { flex-wrap: wrap; justify-content: flex-start; row-gap: 4px; }
 .nav .nav-settings-body .shortcut-setting { padding: 7px 10px; font-size: inherit; gap: 10px; }
 /* The whole row is the label, so it is the touch target; the box itself stays the size of the icons beside it. */
 .nav .nav-settings-body .shortcut-setting input { width: 20px; height: 20px; min-width: 0; min-height: 0; flex: none; }
