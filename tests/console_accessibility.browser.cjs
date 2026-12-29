@@ -75,6 +75,7 @@ test('pause ignores a late poll and reconnect, resume fetches the latest list', 
   assert.match(await title.innerText(), /Task 1/);
   await pause.press('Space');
   await page.locator('.row .title', {hasText:'Task 3'}).first().waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'list-updates');
   await page.getByRole('img', {name:'waiting for you'}).first().waitFor();
   const checkbox = page.locator('.row .bulk-check').first();
   await checkbox.press('Space');
@@ -98,6 +99,11 @@ test('pause ignores a late poll and reconnect, resume fetches the latest list', 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('#nav-toggle').press('Enter');
   assert.ok(await pause.evaluate(n => n === document.activeElement));
+  await page.locator('#nav-settings-toggle').click();
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'nav-toggle');
+  // Settings folded: the first view takes the keyboard instead of the hidden pause control.
+  await page.locator('#nav-toggle').press('Enter');
+  assert.ok(await page.evaluate(() => document.activeElement === document.querySelector('#nav-views button')));
+  await page.keyboard.press('Escape');
 });

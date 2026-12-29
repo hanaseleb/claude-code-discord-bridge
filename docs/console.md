@@ -62,7 +62,7 @@ Desktop controls retain their existing layout.
 Choose **List updates** under **Settings** in the menu to read a list without a background
 refresh moving the rows. This affects only the current tab. Agents keep working, and you can
 still open threads, change filters and make edits. These actions can update the list. Board
-notifications in this tab can be delayed while polling is paused. **Resume list updates**
+notifications in this tab can be delayed while polling is paused; the Settings entry shows ⏸ while folded. Choosing it again
 fetches the current list immediately. Reloading the tab also resumes updates.
 
 Use Tab to reach a thread title, its bulk selection checkbox or its other actions separately.

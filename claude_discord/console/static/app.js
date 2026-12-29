@@ -715,7 +715,7 @@ window.addEventListener("click", () => {
 let settingsOpen = (() => { try { return localStorage.getItem("navSettingsOpen") === "1"; } catch { return false; } })();
 function settingsGroup(items) {
   const body = h("div", { class: "nav-settings-body", id: "nav-settings-body", hidden: !settingsOpen }, items);
-  const toggle = h("button", { type: "button", class: "nav-settings-toggle", "aria-controls": "nav-settings-body",
+  const toggle = h("button", { type: "button", class: "nav-settings-toggle", id: "nav-settings-toggle", "aria-controls": "nav-settings-body",
     "aria-expanded": String(settingsOpen), onclick: () => {
       settingsOpen = !settingsOpen;
       try { localStorage.setItem("navSettingsOpen", settingsOpen ? "1" : "0"); } catch { /* private mode */ }
@@ -736,6 +736,8 @@ function renderNav() {
   counts.focus = window.ConsoleFocus.count(state.items);
   counts.goals = window.ConsoleBoards.homeCount();
   const nav = $("nav-views");
+  // Moving a focused button into the rebuilt menu drops focus; give it back by id.
+  const focused = nav.contains(document.activeElement) ? document.activeElement.id : "";
   nav.replaceChildren(...[
     // Goals, the secretary's decisions, then Focus (#1826): decide first, then do.
     ...VIEWS.filter((v) => !v.when || v.when()).flatMap((v) => [v.key === "focus" ? window.ConsoleSecretary.nav() : null,
@@ -781,6 +783,7 @@ function renderNav() {
     window.ConsoleAbout ? window.ConsoleAbout.nav() : null,
     ]),
   ].filter(Boolean));
+  if (focused) $(focused)?.focus();
   $("view-title").textContent = window.ConsoleViews.title() ||
     (state.view === window.ConsoleSecretary.VIEW ? window.ConsoleSecretary.title() : T[state.view]) || window.ConsoleBoards.title();
   // The count of what waits elsewhere stays out of a goal session's title too (zen.js).
