@@ -22,7 +22,7 @@ claude_code_core/          # Shared core library (backend-agnostic)
   lounge_repo.py           # AI Lounge message CRUD
   rewind.py                # Session rewind helpers
   privacy/                 # Anonymization: message gateway for /ask, and the relay + name detector
-                           # for whole Claude Code conversations (ADR-0055)
+                           # for whole Claude Code and Codex conversations (ADR-0055, ADR-0058)
 claude_discord/
   main.py                  # Standalone entry point (setup_bridge + custom cog loader)
   cli.py                   # CLI entry point (ccdb setup/start/anonymize commands)
@@ -68,6 +68,7 @@ claude_discord/
     models.py              # SQLite schema
     repository.py          # Session CRUD
     task_repo.py           # Scheduled task CRUD
+    task_run_repo.py       # Result of each scheduled task run
     ask_repo.py            # Pending AskUserQuestion CRUD
     notification_repo.py   # Scheduled notification CRUD
     lounge_repo.py         # AI Lounge message CRUD

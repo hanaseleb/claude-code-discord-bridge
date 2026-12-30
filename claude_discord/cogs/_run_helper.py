@@ -26,7 +26,7 @@ import discord
 
 from claude_code_core.frontend import Notice, NoticeLevel
 
-from .. import anonymize_link, anonymize_policy, live_runs, vault_followup
+from .. import anonymize_link, anonymize_policy, live_runs, turn_settlement, vault_followup
 from ..discord_ui.ask_handler import collect_ask_answers
 from ..discord_ui.slot_views import SlotWaitView, waiting_embed
 from ..ext.parent_notify import forget_turn, note_turn_start, report_turn_end
@@ -47,6 +47,7 @@ from ..turn_context import (
     build_turn_context,
     is_slash_command,
 )
+from . import _turn_settlement
 
 # Keep the historical imports available without maintaining two truncation policies.
 from .event_processor import TOOL_RESULT_MAX_CHARS as TOOL_RESULT_MAX_CHARS
@@ -456,6 +457,16 @@ async def _build_system_context(config: RunConfig) -> str | None:
     if wait_section:
         parts.append(wait_section)
 
+    # Only where the scheduler runs; a goal session starts no other work.
+    if (
+        _wakeup_task_repo is not None
+        and getattr(config.runner, "api_port", None) is not None
+        and not goal_session
+    ):
+        from ..schedule_guide import build_schedule_section
+
+        parts.append(build_schedule_section(config.surface.thread_key, config.surface.frontend))
+
     if goal_session:
         from ..goal_session import build_section
 
@@ -607,6 +618,7 @@ async def _schedule_wakeup(config: RunConfig, wakeup: dict) -> None:
                 Notice(level=NoticeLevel.WARNING, body="Wakeup could not be scheduled")
             )
         return
+    await _turn_settlement.work_continues(config.surface.thread_key)
 
     label = f"⏰ Wakeup scheduled in {delay}s"
     if reason:
@@ -735,7 +747,10 @@ async def _get_question_nudge_prompt(
                 body="Question left in the text — asking the agent once to send it as a card",
             )
         )
-    return question_nudge.build_nudge_prompt(final_text or "")
+    next_step = None
+    if await _turn_settlement.unsettled(config):
+        next_step = turn_settlement.next_step_choices(waits_available=_waits_available(config))
+    return question_nudge.build_nudge_prompt(final_text or "", next_step=next_step)
 
 
 def _waits_repo_if_available(config: RunConfig) -> WaitRepository | None:
@@ -847,6 +862,8 @@ async def _refuse_turn(config: RunConfig, reason: str) -> None:
         with contextlib.suppress(Exception):
             await config.status.set_error()
     await _show_outcome(config, OUTCOME_ERROR)
+    if config.report is not None:
+        config.report.error = reason
     await _emit_result_sink(config, None, reason)
 
 
@@ -989,6 +1006,8 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
             with contextlib.suppress(Exception):
                 await config.status.set_error()
         await _show_outcome(config, OUTCOME_ERROR)
+        if config.report is not None:
+            config.report.error = f"{type(exc).__name__}: {exc}"
         await _emit_result_sink(config, None, f"{type(exc).__name__}: {exc}")
         await _report_undelivered(config, _unread_messages(runner))
         await report_turn_end(config.surface.thread_key)
@@ -1045,6 +1064,8 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     # UI and resuming the session with the user's answer.
     if processor.pending_ask and processor.session_id:
         await _show_outcome(config, OUTCOME_WAITING)
+        if config.report is not None:
+            config.report.asked = True
         if config.thread is None:
             # No Discord UI to collect the answer on. The questions go into the
             # conversation, and the human's next message resumes the session.
@@ -1062,6 +1083,8 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
             notify_user_id=config.notify_user_id,
         )
         if answer_prompt:
+            if config.report is not None:
+                config.report.asked = False
             await _show_outcome(config, None)
             logger.info(
                 "Resuming session %s after AskUserQuestion answer",
@@ -1132,9 +1155,47 @@ async def _run_turn(config: RunConfig, wrap_up: _WrapUp) -> str | None:
     # RESULT error (e.g. API 400/429) is reported as an error, not an empty
     # "done", so the caller can tell a failure from an empty answer.
     await _report_undelivered(config, unread)
-    if processor.final_error:
+    stopped = _turn_settlement.was_stopped(processor, runner)
+    error = processor.final_error
+    if await _turn_settlement.broke_off(processor, runner):
+        error = turn_settlement.BROKE_OFF
+        logger.warning("Run in %d ended without a result", config.surface.thread_key)
+        with contextlib.suppress(Exception):
+            await config.surface.send_notice(
+                Notice(level=NoticeLevel.ERROR, title="Error", body=error)
+            )
+    if config.report is not None:
+        config.report.completed = processor.completed
+        config.report.interrupted = stopped
+        config.report.error = error
+        config.report.text = processor.final_assistant_text
+    if error:
         await _show_outcome(config, OUTCOME_ERROR)
-    await _emit_result_sink(config, processor.final_assistant_text, processor.final_error)
+    # Before the follow-up below: a caller waiting for this reply gets this reply.
+    await _emit_result_sink(config, processor.final_assistant_text, error)
+    if not error:
+        next_step = await _turn_settlement.follow_up_prompt(
+            config,
+            session_id=session_id,
+            stopped=stopped,
+            waits_available=_waits_available(config),
+        )
+        if next_step is not None:
+            wrap_up.end()
+            return await run_claude_with_config(
+                replace(
+                    config.with_prompt(next_step),
+                    session_id=session_id,
+                    images=None,
+                    result_sink=None,
+                    report=None,
+                    settlement_rerun=True,
+                    # A caller that waited for the reply also kept the notes follow-up off.
+                    vault_followup_rerun=(
+                        config.vault_followup_rerun or config.result_sink is not None
+                    ),
+                )
+            )
     await report_turn_end(config.surface.thread_key)
     return processor.session_id
 
@@ -1209,6 +1270,8 @@ async def _show_outcome(config: RunConfig, outcome: str | None) -> None:
         return
     set_outcome = getattr(config.surface, "set_outcome", None)
     if set_outcome is None:
+        if outcome is not None:
+            await _turn_settlement.show_elsewhere(config.surface.thread_key, outcome)
         return
     try:
         await set_outcome(outcome)

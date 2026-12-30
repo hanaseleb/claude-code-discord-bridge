@@ -18,11 +18,13 @@ Discord가 실행되는 모든 곳에서 Claude Code _또는_ OpenAI Codex 사�
 
 ### 예약 작업 (SchedulerCog)
 
-코드 변경, 재배포 없이 Discord 대화 또는 REST API로 주기적인 Claude Code 작업을 등록. 작업은 SQLite에 저장되고 설정 가능한 일정에 따라 실행됩니다. Claude는 세션 중에 `POST /api/tasks`를 사용하여 스스로 작업을 등록할 수 있습니다.
+대화에서 반복 작업이나 일회성 작업을 요청하거나("평일 매일 9시에 새 이슈를 요약해 줘") REST API로 등록하세요. 코드 변경도 재배포도 필요 없습니다. 에이전트는 `POST /api/tasks`로 등록하는 방법을 안내받으며, 다음 실행 시각을 알려 줍니다. 작업은 SQLite에 저장됩니다.
+
+실행할 때마다 상태, 대화, 그리고 실패했다면 그 이유가 결과로 남습니다. `GET /api/tasks/{id}/runs`로 확인하세요. 일회성 작업은 시작되는 순간 사용된 것으로 처리되므로, 실패하거나 중단된 실행이 실수로 반복되지 않습니다. [일정](../../schedules.md)을 참조하세요.
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 
@@ -180,7 +182,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**시작 보류(`auto_start=false`)** — 에이전트를 시작하지 않고 대화를 열어 초기 메시지를 게시합니다. 에이전트는 사용자가 답할 때 시작됩니다. Discord, Console, Teams 모두에서 에이전트는 답장을 먼저 받고, 이어서 지시가 아닌 배경 정보로 표시된 초기 메시지를 받습니다. 초기 메시지는 최대 80,000자까지 포함되며, 더 길면 잘리고 그 사실이 에이전트에게 전달됩니다. Discord에서는 메시지당 길이 한도를 넘는 초기 메시지를 여러 메시지로 나누어 게시하고, 첫 사람 답장 이전의 메시지를 최대 40개까지 다시 읽습니다. Teams에서 릴레이가 게시물을 보관하는 방식은 [Teams](../../teams.md)를 참조하세요.
+**시작 보류(`auto_start=false`)** — 에이전트를 시작하지 않고 대화를 열어 초기 메시지를 게시합니다. 에이전트는 사용자가 답할 때 시작됩니다. Discord, Console, Teams 모두에서 에이전트는 답장을 먼저 받고, 이어서 지시가 아닌 배경 정보로 표시된 초기 메시지를 받습니다. 초기 메시지는 최대 80,000자까지 포함되며, 더 길면 잘리고 그 사실이 에이전트에게 전달됩니다. Discord에서는 메시지당 길이 한도를 넘는 초기 메시지를 여러 메시지로 나누어 게시하고, 첫 사람 답장 이전의 메시지를 최대 40개까지 다시 읽습니다. Teams에서 릴레이가 게시물을 보관하는 방식은 [Teams](../../teams.md)를 참조하세요. 누군가 답장할 때까지 대화에는 `❓`가 표시되고 작업을 시작할지 묻는 카드가 함께 나타납니다.
 
 ```bash
 # Post a notification; the agent starts when the user replies
@@ -251,9 +253,11 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 선택적으로 근거(결과물, 검증, 범위)가 있는 후보는 ccdb가 대기, 결정 요청, 미완료 하위 스레드가 남지 않았음을 확인하면 스스로 닫을 수 있습니다. 시간 경과만으로 닫지 않으며 전송, 게시, 결제에는 적용하지 않습니다. Git으로 관리하는 Workspace에서는 [Vault 검사](../../vault-guard.md)로 인해 후보가 열린 상태로 남을 수도 있습니다. 턴에서 새로 작성한 노트가 저장되지 않았거나 전달되지 않은 채 남으면 같은 에이전트가 저장을 마치도록 자동으로 한 번만 이어서 실행합니다. 대화에는 Git 경고를 표시하지 않으며, 노트가 통합될 때까지 후보는 열린 상태로 남습니다. 자동 완료는 기본적으로 꺼져 있습니다. [근거 기반 자동 완료](../../auto-complete.md) 참조.
 
+어떤 턴도 다음 단계 없이 스레드를 남겨 두지 않습니다. 카드, 완료 후보 또는 스레드를 재개할 요소 없이 턴이 끝나면 릴레이가 에이전트에게 다음에 할 일을 한 번 묻고, 그래도 정해지지 않으면 사용자에게 카드를 보냅니다. 릴레이가 스스로 스레드를 완료하는 일은 없습니다. 기본적으로 켜져 있으며 `CCDB_SETTLE_TURNS=0`으로 끕니다. [턴이 끝나는 방식](../../turn-endings.md)을 참조하세요.
+
 나중에 예약 작업이 게시할 스레드(`thread_id`로 등록한 후속 작업 또는 `ScheduleWakeup`)는 대기하는 동안 제목 앞에 **⏰**가 붙어 자동 재개될 스레드가 방치된 것처럼 보이지 않습니다. 스케줄러는 매 주기 작업 테이블과 표시를 맞춥니다. 일회성 작업이 실행되거나 작업이 비활성화 또는 삭제되면 사라지고 `✅`와 함께면 그 뒤에 붙으며 자동 제목 변경 후에도 유지됩니다. 활성 대기(`POST /api/waits`)가 있는 스레드도 완료 또는 취소까지 같은 **⏰**를 표시합니다. `CCDB_SCHEDULED_THREAD_MARKER`로 `⏰`를 변경합니다(빈 값이면 끔).
 
-턴이 멈추면 `✅`와 같은 위치에 누구 차례인지 표시합니다. **❓**는 AskUserQuestion이 열려 있거나 결정이 필요해 에이전트가 `POST /api/threads/{thread_id}/waiting`를 호출한 응답 대기 상태이며 **⚠️**는 오류 종료입니다. 결과 표시(`✅` / `❓` / `👀` / `📋` / `⚠️`)는 항상 `⏰` 앞에 하나만 나오고 다음 답변으로 지워집니다. Discord의 스레드 이름 변경은 10분당 두 번으로 제한되므로 제목에는 턴 이후에도 지속되는 상태만 넣고 메시지마다 바뀌는 상태(실행 중 등)는 이모지 반응에 둡니다. 한도에 도달하면 엔드포인트는 몇 초 내에 `202 {"status": "queued"}`로 답하고 제한이 풀리면 알아서 이름을 바꿉니다. 그동안 요청된 표시는 합쳐서 과거 상태를 재현하지 않고 최신 상태로 한 번 더 바꿉니다. `CCDB_WAITING_THREAD_MARKER`와 `CCDB_ERROR_THREAD_MARKER`으로 `❓`과 `⚠️`를 변경합니다(빈 값이면 끔).
+턴이 멈추면 `✅`와 같은 위치에 누구 차례인지 표시합니다. **❓**는 AskUserQuestion이 열려 있거나 결정이 필요해 에이전트가 `POST /api/threads/{thread_id}/waiting`를 호출한 응답 대기 상태이며 **⚠️**는 오류 종료입니다. 결과 표시(`✅` / `❓` / `👀` / `📋` / `⚠️`)는 항상 `⏰` 앞에 하나만 나오고 다음 답변으로 지워집니다. 대기 결과처럼 사용자가 시작하지 않은 턴에서는 [변경 사항이 없는 한 표시가 유지됩니다](../../turn-endings.md#turns-nobody-started). Discord의 스레드 이름 변경은 10분당 두 번으로 제한되므로 제목에는 턴 이후에도 지속되는 상태만 넣고 메시지마다 바뀌는 상태(실행 중 등)는 이모지 반응에 둡니다. 한도에 도달하면 엔드포인트는 몇 초 내에 `202 {"status": "queued"}`로 답하고 제한이 풀리면 알아서 이름을 바꿉니다. 그동안 요청된 표시는 합쳐서 과거 상태를 재현하지 않고 최신 상태로 한 번 더 바꿉니다. `CCDB_WAITING_THREAD_MARKER`와 `CCDB_ERROR_THREAD_MARKER`으로 `❓`과 `⚠️`를 변경합니다(빈 값이면 끔).
 
 채널 목록을 할 일 목록으로도 쓰도록 사용자 차례를 기대하는 행동별로 나눕니다. **❓**는 답변만 필요(질문, 선택, 진행 여부), **👀**는 결과물 검토 대기(`POST /api/threads/{thread_id}/review`), **📋**는 채팅 밖에서 본인만 할 수 있는 작업(UI 수동 조작, 로그인/MFA, 승인, 결제 등, `POST /api/threads/{thread_id}/action`)입니다. 에이전트는 턴 종료 시 하나를 선택하며 모두 `✅` / `⚠️`과 결과 표시 한 자리를 공유합니다. `CCDB_REVIEW_THREAD_MARKER`와 `CCDB_ACTION_THREAD_MARKER`로 `👀`과 `📋`을 변경합니다(빈 값이면 끔).
 
@@ -405,6 +409,10 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 휴대폰 화면에서 목록을 더 넓게 보려면 **🧪 Development preview → 📱 Compact phone header**를 켜세요. AI 사용량, 메시지 검색, 필터가 헤더 한 줄의 아이콘으로 바뀌고, 빠른 등록 입력창은 탭하기 전까지 한 줄로 표시됩니다. 기본값은 꺼짐이며 넓은 화면은 달라지지 않습니다. [휴대폰용 컴팩트 헤더](../../console.md#compact-phone-header-development-preview)를 참조하세요.
 
+Fluent 스타일의 둥근 모서리와 더 뚜렷한 선택 표시를 갖춘 무채색 계열의 어두운 색상을 사용해 보려면 **🧪 Development preview → Fluent 2 appearance**를 켜세요. 레이아웃은 그대로입니다. 기본값은 꺼짐이며, 켜면 서버의 모든 사용자에게 적용됩니다. [Fluent 2 모양](../../console.md#fluent-2-appearance-development-preview)을 참조하세요.
+
+Console을 일본어와 영어 간에 전환하려면 메뉴 상단의 이름 옆에 있는 **JA | EN** 토글을 사용하세요. 선택한 언어는 브라우저가 기억합니다.
+
 스레드를 시작하지 않고 짧은 질문을 하려면 **🧪 Development preview → Ask AI**를 켠 다음 **Alt+Q** 또는 **Ask AI** 버튼을 누르세요. Claude, Codex, pi 또는 agy가 작은 창에서 답합니다. **Continue in a thread**를 선택하지 않는 한 아무것도 저장되지 않습니다. 기본값은 꺼짐입니다. [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview)를 참조하세요.
 
 Console에서 `.drawio` 파일을 편집하려면 `CONSOLE_DRAWIO_ORIGIN`에 직접 호스팅하는 draw.io 편집기를 설정하고 **🧪 Development preview → draw.io diagrams**를 켜세요. 저장할 때 다른 사람이 파일을 변경하지 않았는지 확인하며, 스레드의 AI에 도형 하나 또는 다이어그램 전체의 변경을 요청할 수 있습니다. 기본값은 꺼짐입니다. [Console에서 draw.io 다이어그램 편집하기](../../drawio.md)를 참조하세요.
@@ -441,7 +449,7 @@ Workspace를 설정하면 `#note/<vault path>` 또는 **📝 Find a note**로 �
 
 ![목표 노트를 표시한 노트 뷰어](../../images/guide/en/note-viewer.png)
 
-답변란 옆 📄는 스레드를 HTML 한 페이지로 요약해 첨부하라는 요청을 채웁니다. 🌙처럼 전송하지는 않습니다. 너비 700px 이하에서는 답변란 공간을 위해 숨깁니다. `CCDB_HTML_BRIEF_TEMPLATE_FILE`로 기본 문구를 교체하며 그 안의 `{{project}}`은 해당 스레드의 Ebi Workspace 프로젝트로 대체됩니다.
+답변란 옆 📄는 스레드를 HTML 한 페이지로 요약해 첨부하라는 요청을 채웁니다. 🌙처럼 전송하지는 않습니다. 너비 700px 이하의 화면에서는 📎, 🌙, **Send**와 함께 답변란 오른쪽에 2×2로 배치됩니다. 가로로 돌린 작은 휴대폰처럼 화면 높이도 500px 이하일 때만 숨깁니다. `CCDB_HTML_BRIEF_TEMPLATE_FILE`로 기본 문구를 교체하며 그 안의 `{{project}}`은 해당 스레드의 Ebi Workspace 프로젝트로 대체됩니다.
 
 상위 대화에는 하위 및 그 아래 스레드 상태, 최신 에이전트 보고, 실행 중·확인 필요·완료 작업 수가 접이식 **Delegated work** 패널에 표시됩니다. 하위를 열어 살펴보고 **Back to parent**로 바로 위 상위에, **Main conversation**으로 루트에 이동하세요. 일반 요청과 결정은 상위로 보냅니다. **Reply directly to this child**를 선택하기 전까지 하위 답변란은 숨겨집니다. [콘솔 가이드](../../console.md#parent-conversations-and-delegated-work) 참조.
 
@@ -465,7 +473,7 @@ CCDB_CONSOLE_PORT=8100                                     # off unless set; pas
 
 - **자동(업그레이드 재시작)** — `AutoUpgradeCog`가 패키지 업그레이드 재시작 직전에 모든 활성 세션을 스냅샷하고 자동으로 표시합니다.
 - **자동(정상 종료)** — `ClaudeChatCog.save_running_turns()`가 봇이 정상적으로 종료될 때마다(`systemctl stop`, `bot.close()`, SIGTERM 등) 실행 중인 모든 세션을 표시합니다.
-- **자동(크래시)** — 실행 중인 각 턴은 실행되는 동안에도 기록되므로, SIGKILL이나 메모리 부족으로 끊긴 턴은 다음 시작 시 재개됩니다. 자동 재개가 두 번 연속으로 다시 크래시되거나 중단 시간이 5분을 넘으면, 재개하는 대신 대화에 중단되었음을 알리며 답장하면 이어서 진행됩니다. [런타임 안정성](../../runtime-reliability.md#turns-cut-off-by-a-crash)을 참고하세요.
+- **자동(크래시)** — 실행 중인 각 턴은 실행되는 동안에도 기록되므로, SIGKILL이나 메모리 부족으로 끊긴 턴은 다음 시작 시 재개됩니다. 자동 재개가 두 번 연속으로 다시 크래시되거나 중단 시간이 5분을 넘으면, 재개하는 대신 대화에 중단되었음을 알리고 `⚠️`를 표시하며, 답장하면 이어서 진행됩니다. [런타임 안정성](../../runtime-reliability.md#turns-cut-off-by-a-crash)을 참고하세요.
 - **수동** — 모든 세션이 `POST /api/mark-resume`를 직접 호출할 수 있습니다.
 
 재개된 턴은 게시물 작성이나 다른 서비스 호출처럼 중단된 턴이 이미 수행한 일을 반복할 수 있습니다. 재개 프롬프트는 에이전트에게 먼저 현재 상황을 보고하도록 요청합니다.
@@ -562,7 +570,7 @@ config_dir = "/home/me/.claude-work"
 
 ### 익명화된 대화 — 이름을 내 컴퓨터에만 두기
 
-Claude Code로 고객 문서를 다루는 동안 내 컴퓨터의 릴레이가 모델로 가는 모든 내용에서 찾은 이름을 바꿉니다. 에이전트가 읽는 파일, 명령 출력, 도구 인수도 포함됩니다. 답변에서는 실제 이름으로 되돌립니다. 기본적으로 꺼져 있습니다.
+Claude Code나 Codex로 고객 문서를 다루는 동안 내 컴퓨터의 릴레이가 모델로 가는 모든 내용에서 찾은 이름을 바꿉니다. 에이전트가 읽는 파일, 명령 출력, 도구 인수도 포함됩니다. 답변에서는 실제 이름으로 되돌립니다. 기본적으로 꺼져 있습니다.
 
 ```bash
 ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
@@ -571,7 +579,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 그런 다음 Console에서 컨텍스트나 프로젝트를 **On**으로 설정하거나 대화 하나에서 `/anonymize on`을 입력하세요(Discord, Teams 또는 Console). `/anonymize`만 입력하면 상태와 이유를 보여 줍니다. 실행할 수 없으면 아무것도 보내지 않습니다.
 
-탐지가 이름을 놓칠 수 있으므로 알고 있는 이름은 [사전](../../anonymization.md#give-it-a-dictionary)에 추가하세요. 이런 대화에는 `claude` 백엔드와 `host` 실행 환경이 필요하며 이미지, PDF 파일, 웹 검색, MCP 서버를 사용할 수 없습니다. 가이드: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · 한계: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
+탐지가 이름을 놓칠 수 있으므로 알고 있는 이름은 [사전](../../anonymization.md#give-it-a-dictionary)에 추가하세요. 이런 대화에는 `claude` 백엔드 또는 [ChatGPT 로그인](../../anonymization.md#codex)을 사용하는 `codex` 백엔드와 `host` 실행 환경이 필요하며 이미지, PDF 파일, 웹 검색, MCP 서버를 사용할 수 없습니다. 가이드: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · 한계: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

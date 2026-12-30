@@ -14,6 +14,10 @@
 
 <sub>이 README의 모든 스크린샷은 가상 예시 데이터를 사용합니다. [`scripts/readme_screenshots.cjs`](../../scripts/readme_screenshots.cjs)로 다시 생성할 수 있습니다.</sub>
 
+## [6.2](../releases/v6.2.0.md)의 새로운 기능
+
+**이제 익명화된 대화를 Codex에서도 쓸 수 있습니다. 이미 사용 중인 ChatGPT 로그인 그대로 작동합니다.** API 키도 별도 청구도 없습니다. 파일, 명령 출력, Codex가 작성하는 프로그램에 있는 이름을 내 컴퓨터에서 바꾸고 답변에서는 원래 이름으로 되돌립니다. [작동 방식과 한계](../anonymization.md#codex).
+
 ## [6.1](../releases/v6.1.0.md)의 새로운 기능
 
 **고객 문서에 가장 좋은 모델을 쓰고 싶지만 고객 이름이 내 컴퓨터 밖으로 나가서는 안 됩니다.** 컨텍스트의 🛡️ 익명화를 한 번만 켜세요. 그곳의 모든 Claude Code 대화에서 모델로 무엇이든 보내기 전에 내 컴퓨터에서 이름을 바꾸고, 답변에서는 원래 이름으로 되돌립니다.
@@ -23,7 +27,7 @@
 - **입력한 메시지만이 아닙니다.** 에이전트가 읽는 파일, 명령 출력, 도구 인수도 대상입니다. 내 파일과 명령, Console에는 실제 이름이 그대로 유지됩니다.
 - **내 CPU에서 실행됩니다.** GPU도 다른 서비스도 필요 없습니다. `ccdb anonymize install`로 탐지기를 한 번만 설치하세요(약 3GB).
 - **컨텍스트마다 On, Off 또는 Inherit.** 보내기 전에 상태와 이유를 볼 수 있습니다. 실행할 수 없으면 아무것도 보내지 않습니다. [가이드](../anonymize-contexts.md).
-- **한계를 알고 쓰세요.** 탐지가 이름을 놓칠 수 있으므로 알고 있는 이름은 사전에 추가하세요. 이런 대화에서는 이미지, PDF 파일, 웹 검색, MCP 서버와 다른 백엔드를 사용할 수 없습니다. Codex 지원은 6.2에서 계획하고 있습니다. [보호하지 못하는 것](../anonymization.md#what-it-does-not-protect-1).
+- **한계를 알고 쓰세요.** 탐지가 이름을 놓칠 수 있으므로 알고 있는 이름은 사전에 추가하세요. 이런 대화에서는 이미지, PDF 파일, 웹 검색, MCP 서버와 다른 백엔드를 사용할 수 없습니다. Codex는 ChatGPT 로그인 그대로 사용할 수 있습니다. [보호하지 못하는 것](../anonymization.md#what-it-does-not-protect-1).
 
 ## [6.0](../releases/v6.0.0.md)의 새로운 기능
 
@@ -62,11 +66,11 @@
 
 에이전트 여러 개를 실행하기는 쉽지만 하나하나 파악하기는 어렵습니다. 콘솔은 **“지금 뭘 해야 하지?”**라는 질문에 먼저 답합니다.
 
-- **Workspace 목표** — Focus와 공통으로 쓰는 입력란에 요청을 입력하세요. 목표를 선택하면 작업이 연결됩니다. **AI starts right away**를 선택하면 제출 즉시 작업이 시작되고 선택하지 않으면 할 일로 저장됩니다. 사이드바에서 **Social destinations**를 선택하거나 **Post to social networks** 옆의 톱니바퀴를 누르세요. 네트워크마다 언어 하나 또는 한 게시물에 두 언어(예: **English → Japanese**)를 고르고 ✏️로 직접 지시를 추가하세요. 콘솔이 설정을 기억하므로 모든 기기에서 그대로 사용할 수 있습니다. 이번 요청에만 게시 옵션을 선택하고 원문, 첨부 파일 수, 게시 대상, 언어와 지시를 확인하세요. 에이전트는 작업을 시작할 때 기존 연동을 통해 게시합니다. 결과는 스레드에서 확인하세요. **Goals and outcomes**에서는 목표별 성공 기준 바로 아래에서 결정 카드에 답합니다. 축 필터에서 **All**을 선택하면 목표가 없는 작업의 **Unlinked decisions**가 표시됩니다. **Goal tree**에서 **AI review and next steps**의 **Reconcile all goals**를 선택하세요. 확인하면 필터로 숨겨진 목표까지 모든 목표의 진행 상황과 작업이 업데이트됩니다. **Review goals with AI**를 선택하고 확인하면 평소 AI 할당량을 사용하는 대화가 시작됩니다. 에이전트는 최근 작업을 검토해 우선할 일과 미룰 일을 제안하고 목표 노트를 수정하기 전에 승인을 요청합니다. 보드에는 날짜가 있는 보고서와 대화 링크가 표시됩니다. 목표 노트를 변경하면 이전 프로젝트 종합 보고서는 숨겨집니다. 일일 검토를 켜면 최근 일일 보고서도 최대 세 건까지 보입니다. **Dates and focus**를 펼치면 AI 호출 없이 날짜와 기록된 집중 항목에 따라 선정한 활성 목표가 최대 두 개 표시됩니다. 목표를 열면 완료 기준, 기한, 마일스톤과 연결된 Workspace 작업이 보입니다. 작업 스레드를 열거나 작업을 위임하고 완료 표시하거나 다른 작업을 추가할 수 있습니다. 노트에 적힌 대시보드는 링크로 표시됩니다. 7일 및 30일 통계는 목표에 연결된 스레드 비율을 나타내며 소요 시간이나 완료 진척도를 뜻하지 않습니다.
+- **Workspace 목표** — Focus와 공통으로 쓰는 입력란에 요청을 입력하세요. 목표를 선택하면 작업이 연결됩니다. **AI starts right away**를 선택하면 제출 즉시 작업이 시작되고 선택하지 않으면 할 일로 저장됩니다. 사이드바의 **⚙️ Settings** 아래에서 **Social destinations**를 선택하거나 **Post to social networks** 옆의 톱니바퀴를 누르세요. 네트워크마다 언어 하나 또는 한 게시물에 두 언어(예: **English → Japanese**)를 고르고 ✏️로 직접 지시를 추가하세요. 콘솔이 설정을 기억하므로 모든 기기에서 그대로 사용할 수 있습니다. 이번 요청에만 게시 옵션을 선택하고 원문, 첨부 파일 수, 게시 대상, 언어와 지시를 확인하세요. 에이전트는 작업을 시작할 때 기존 연동을 통해 게시합니다. 결과는 스레드에서 확인하세요. **Goals and outcomes**에서는 목표별 성공 기준 바로 아래에서 결정 카드에 답합니다. 축 필터에서 **All**을 선택하면 목표가 없는 작업의 **Unlinked decisions**가 표시됩니다. **Goal tree**에서 **AI review and next steps**의 **Reconcile all goals**를 선택하세요. 확인하면 필터로 숨겨진 목표까지 모든 목표의 진행 상황과 작업이 업데이트됩니다. **Review goals with AI**를 선택하고 확인하면 평소 AI 할당량을 사용하는 대화가 시작됩니다. 에이전트는 최근 작업을 검토해 우선할 일과 미룰 일을 제안하고 목표 노트를 수정하기 전에 승인을 요청합니다. 보드에는 날짜가 있는 보고서와 대화 링크가 표시됩니다. 목표 노트를 변경하면 이전 프로젝트 종합 보고서는 숨겨집니다. 일일 검토를 켜면 최근 일일 보고서도 최대 세 건까지 보입니다. **Dates and focus**를 펼치면 AI 호출 없이 날짜와 기록된 집중 항목에 따라 선정한 활성 목표가 최대 두 개 표시됩니다. 목표를 열면 완료 기준, 기한, 마일스톤과 연결된 Workspace 작업이 보입니다. 작업 스레드를 열거나 작업을 위임하고 완료 표시하거나 다른 작업을 추가할 수 있습니다. 노트에 적힌 대시보드는 링크로 표시됩니다. 7일 및 30일 통계는 목표에 연결된 스레드 비율을 나타내며 소요 시간이나 완료 진척도를 뜻하지 않습니다.
 - **집중 보기** — 도구가 없는 저렴한 모델이 새 활동이 있는 각 스레드를 읽고 우선순위, 기한, 다음 단계와 특정 장소(📍 사무실, 집)가 필요한지 기록합니다. 다음 할 일은 맨 위에 고정됩니다. 사람이 직접 지정한 값이 항상 우선합니다.
 - **집중 모드** — 🎯 스레드 하나를 전체 화면으로 보거나 🔁 직접 처리해야 할 일을 스레드별로 진행하세요. 답변을 보내면 다음 항목이 열립니다. 항목별 예상 소요 시간(⚡ 즉시 / ⏱ 짧게 / 🧘 깊이)을 보고 5분 남았을 때 빠른 일만 끝낼 수 있습니다.
 - **별도 창** — 🪟 한 스레드를 두 번째 모니터 등 별도 창에 두고 기본 콘솔에서 다음 작업으로 넘어가세요. 기본 창처럼 스트리밍과 전송이 됩니다.
-- **누구 차례인지에 따라 정렬** — ❓ 답변 대기, 👀 검토 필요, 📋 직접 할 일, ⚠️ 실패, 실행 중, 유휴, 완료로 나뉩니다. 에이전트가 릴레이를 통해 결과를 보고해 추가 지시 없이도 보드가 정확하게 유지됩니다.
+- **누구 차례인지에 따라 정렬** — ❓ 답변 대기, 👀 검토 필요, 📋 직접 할 일, ⚠️ 실패, 실행 중, 유휴, 완료로 나뉩니다. 에이전트가 릴레이를 통해 결과를 보고해 추가 지시 없이도 보드가 정확하게 유지됩니다. 다음 단계 없이 끝난 턴에는 후속 질문을 한 번 보내고, 그래도 정해지지 않으면 사용자에게 카드를 보냅니다. [턴이 끝나는 방식](../turn-endings.md)을 참조하세요.
 - **한 번 눌러 답변** — 에이전트가 도움이 필요할 때 결정 카드를 보냅니다. 실행 결과가 명시된 선택지, 입력할 값(날짜, 숫자 등), 복수 선택 또는 자유 답변에 한 줄 메모를 더할 수 있습니다. 한 번 누르면 답변이 완성되어 에이전트가 다시 묻지 않고 진행합니다. 대화 끝이나 상황 패널에서 답하세요. 입력하는 동안 양쪽에 메모가 표시됩니다. 릴레이는 모든 카드를 받아 형식 오류를 고칩니다. 에이전트는 `ccdb-ask`로 전송합니다. [docs/decision-cards.md](../decision-cards.md)를 참조하세요.
 - **그 자리에서 처리** — 파일을 첨부해 답장하고 이미지, Markdown, HTML, CSV와 로그를 바로 미리 보세요. 슬래시 명령과 스킬 자동 완성, 실행 중인 작업의 ⏸ 일시 정지, ■ 중지, ▶ 재개를 지원합니다.
 - **비용을 미리 확인** — 헤더에 Claude와 Codex의 5시간 및 주간 할당량 계기가 있고 각 스레드에 컨텍스트 창 사용률(🧠 41%)이 표시됩니다.
@@ -75,6 +79,7 @@
 - **[보드 페이지](../console-pages.md#board-pages-development-preview)** — **🧪 Development preview → 🧩 Board pages**를 켜면 에이전트나 스크립트가 `PUT /api/pages/{slug}/board`로 JSON 형식으로 게시한 수치, 트리, 텍스트와 링크를 볼 수 있습니다.
 - **[칸반 레이아웃](../console.md#kanban-layout-development-preview)** — **🧪 Development preview → Kanban**을 켜면 작업 목록을 상태, 섹션, 프로젝트 또는 목표별 열로 보고, 카드에서 바로 작업을 완료하거나 나중으로 미룰 수 있습니다.
 - **[휴대폰용 컴팩트 헤더](../console.md#compact-phone-header-development-preview)** — **🧪 Development preview → 📱 Compact phone header**를 켜면 휴대폰 화면에서 목록이 더 넓은 공간을 차지합니다.
+- **[Fluent 2 모양](../console.md#fluent-2-appearance-development-preview)** — **🧪 Development preview → Fluent 2 appearance**를 켜면 선택 항목이 더 뚜렷하게 보이는 무채색 계열의 어두운 색상을 사용해 볼 수 있습니다.
 - **[Ask AI](../console.md#ask-ai-a-short-question-without-a-thread-development-preview)** — **🧪 Development preview → Ask AI**를 켠 다음 **Alt+Q**를 누르면 스레드를 시작하지 않고 짧은 질문을 할 수 있습니다.
 - **[draw.io 다이어그램](../drawio.md)** — 직접 호스팅하는 draw.io 편집기를 연결하면 콘솔에서 `.drawio` 파일을 편집하고 스레드의 AI에 변경을 요청할 수 있습니다(개발 미리보기).
 
@@ -227,7 +232,7 @@ Discord 기반 인제스트 실행은 `ccdb-answer.md`를 정식 답변 첨부 �
 
 [![Star History Chart](https://api.star-history.com/svg?repos=ebibibi/ebi-agent-chat-relay&type=Date)](https://star-history.com/#ebibibi/ebi-agent-chat-relay&Date)
 
-*이전 이름은 Claude Code Discord Bridge, 이후 Claude & Codex Discord Bridge였습니다. [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)을 참조하세요. 기존 식별자는 모두 계속 작동합니다. 패키지는 `claude-code-discord-bridge`, 명령은 `ccdb`입니다. 릴리스 노트는 [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)에 있습니다.*
+*이전 이름은 Claude Code Discord Bridge, 이후 Claude & Codex Discord Bridge였습니다. [ADR-0001](../adr/0001-adopt-ebi-agent-chat-relay.md)을 참조하세요. 기존 식별자는 모두 계속 작동합니다. 패키지는 `claude-code-discord-bridge`, 명령은 `ccdb`입니다. 릴리스 노트는 [v6.2.0](../releases/v6.2.0.md) · [v6.1.0](../releases/v6.1.0.md) · [v6.0.0](../releases/v6.0.0.md) · [v5.1.0](../releases/v5.1.0.md) · [v5.0.0](../releases/v5.0.0.md) · [v4.0.0](../releases/v4.0.0.md) · [CHANGELOG](../../CHANGELOG.md)에 있습니다.*
 
 > **면책 조항:** 이 프로젝트는 Anthropic 또는 OpenAI와 제휴하거나 공식적으로 연결되어 있지 않으며 양사의 보증을 받지 않습니다. “Claude”와 “Claude Code”는 Anthropic, PBC의 상표이며 “OpenAI”, “Codex”, “ChatGPT”는 OpenAI의 상표입니다. 이 도구는 Claude Code CLI와 OpenAI Codex CLI에 연결되는 독립 오픈 소스 도구입니다.
 

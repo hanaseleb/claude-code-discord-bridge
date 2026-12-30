@@ -63,12 +63,15 @@
 - **조율 채널** — `COORDINATION_CHANNEL_ID` env 변수가 AI Lounge 채널의 기본 폴백으로 사용됨(별도의 봇 측 라이프사이클 이벤트 없음)
 
 ### 예약 작업
-- **SchedulerCog** — 30초 마스터 루프를 가진 SQLite 기반 주기적 작업 실행기
-- **자기 등록** — Claude가 채팅 세션 중 `POST /api/tasks`로 작업 등록
+- **SchedulerCog** — 30초 마스터 루프를 가진 SQLite 기반 작업 실행기
+- **자기 등록** — 대화에서 일정을 요청하면 에이전트가 `POST /api/tasks`로 등록
+- **요일과 날짜** — 일정 간격으로, 선택한 `weekdays`에, 또는 `run_at`에 한 번 실행. 일회성 작업은 시작되는 순간 사용된 것으로 처리되며 실패해도 반복되지 않습니다
+- **실행별 결과** — `GET /api/tasks/{id}/runs`가 최근 실행이 어떻게 끝났는지를 해당 대화와 함께 나열([일정](../../schedules.md) 참조)
 - **코드 변경 불필요** — 런타임에 작업 추가, 제거, 수정
 - **활성화/비활성화** — 삭제 없이 작업 일시 중지 (`PATCH /api/tasks/{id}`)
 - **작업별 백엔드와 모델** — `backend` / `model`로 작업을 백엔드 하나와 선택적으로 모델 하나에 고정합니다. 고정하지 않은 작업은 활성 `/backend`와 `/model`을 따릅니다.
 - **대기** — `POST /api/waits`로 CI 실행 중 세션 턴을 종료할 수 있습니다. ccdb가 검사 명령을 주기적으로 실행해 완료되면 스레드를 재개합니다(재시작 후에도 유지, `docs/waits.md` 참조).
+- **모든 턴 뒤에 다음 단계** — 카드, 완료 후보 또는 스레드를 재개할 요소 없이 끝난 턴에는 자동 후속 질문을 한 번 보내고, 그래도 정해지지 않으면 사용자에게 카드를 보냅니다([턴이 끝나는 방식](../../turn-endings.md) 참조).
 
 ### CI/CD 자동화
 - **Webhook 트리거** — GitHub Actions 또는 모든 CI/CD 시스템에서 Claude Code 작업 트리거
@@ -134,7 +137,7 @@
 - **pi 백엔드**(선택 사항) — `/backend pi`는 Anthropic, OpenAI, Google, GitHub Copilot과 OpenAI 호환 로컬 서버를 한 에이전트로 통합하는 [pi](https://github.com/earendil-works/pi) CLI를 실행합니다. pi는 비대화 모드에서 샌드박스와 승인 루프가 없으므로 배포 환경에 `CCDB_PI_ALLOW_UNSANDBOXED=1`를 설정할 때까지 턴을 거부합니다(스레드별 설정은 Discord 사용자가 스스로 허용할 수 있어 금지). `CCDB_PI_APPROVE_PROJECT=1`가 아니면 프로젝트 로컬 `.pi/` 설정, 스킬과 확장도 거부합니다. [docs/pi-backend.md](../../pi-backend.md) 참조
 - **`/ask` — 명시적 에스컬레이션**(선택 사항) — 익명화한 독립적인 질문 하나를 프로젝트 맥락, 파일, 도구 없이 강력한 외부 모델에 보내고 답변에서 실제 이름을 복원합니다. CLI가 도구를 추가할 때마다 다시 써야 하는 거부 목록 대신 빈 *허용* 목록(`--tools ""`)을 쓰고 실행 전마다 격리를 검증합니다. 먼저 로컬 판정기가 치환으로 질문 주제 자체가 가려졌는지 확인해 그렇다면 전송을 보류합니다(“`org-002`의 장단점”은 완벽히 익명화됐지만 답할 수 없음, `force: true`으로 재정의). [docs/escalation.md](../../escalation.md) 참조
 - **익명화 게이트웨이**(선택 사항) — 프롬프트가 Claude나 Codex에 도달하기 전에 조직 식별 용어를 일관된 별칭으로 바꾸고 답에서 복원합니다. 로컬 모델이 치환 누락을 검사해 발견하면 기본으로 전송을 차단합니다. `CCDB_ANONYMIZE_POLICY=adopt`는 대신 보고된 용어의 별칭을 매핑 테이블에 만들어 전송하므로 새 고객 이름 때문에 사람이 규칙 파일을 수정할 때까지 명령이 멈추지 않습니다. 규칙 파일 작성 전까지 꺼져 있습니다. [docs/anonymization.md](../../anonymization.md) 참조
-- **익명화된 대화**(선택 사항) — 로컬 릴레이가 파일, 명령 출력, 도구 인수를 포함해 Claude Code가 보내는 모든 내용의 이름을 바꾸고 답변에서 복원합니다. `ccdb anonymize install` 후 CPU에서 이름을 찾으며, 보호할 수 없는 것은 거부합니다. Console에서 컨텍스트나 프로젝트별로 켜거나 `/anonymize on`으로 대화 하나에만 켤 수 있습니다. [docs/anonymize-contexts.md](../../anonymize-contexts.md) 및 [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation) 참조
+- **익명화된 대화**(선택 사항) — 로컬 릴레이가 파일, 명령 출력, 도구 인수를 포함해 Claude Code 또는 [ChatGPT 로그인](../../anonymization.md#codex)을 사용하는 Codex가 모델로 보내는 모든 내용의 이름을 바꾸고 답변에서 복원합니다. `ccdb anonymize install` 후 CPU에서 이름을 찾으며, 보호할 수 없는 것은 거부합니다. Console에서 컨텍스트나 프로젝트별로 켜거나 `/anonymize on`으로 대화 하나에만 켤 수 있습니다. [docs/anonymize-contexts.md](../../anonymize-contexts.md) 및 [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation) 참조
 
 ---
 

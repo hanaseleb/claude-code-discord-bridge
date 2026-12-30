@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-27
+Last updated: 2026-12-30
 
 All notable changes to this project will be documented in this file.
 
@@ -9,8 +9,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Anonymized conversations with Codex on a computer with several users**: the secret of the local
+  relay is no longer in the arguments of the Codex process, which other users can read.
+- **A name that reaches over the edge of a mail address** is now replaced together with the address.
+  Before, words next to such an address could stay readable, with Codex and in some cases with
+  Claude Code.
+
 ### Added
 
+- **No conversation is left without a next step.** When a turn ends without a card, a completion
+  candidate or anything that resumes the conversation, the relay asks the agent once what is next,
+  and then sends you a card. It never completes a conversation by itself, and it does not touch
+  conversations that stopped before the upgrade. Works on Discord, Teams and the Console;
+  `CCDB_SETTLE_TURNS=0` turns it off. See [How a turn ends](docs/turn-endings.md) (#2789).
+- **⏳ Waiting to resume automatically says why, and when.** Conversations with an enabled scheduled
+  task show its next run. Reserved restarts and child threads that will report count too (#2789).
+
+- **Fluent icons and clearer messages** in the Fluent 2 appearance preview: the Console's own menu and
+  status symbols are drawn as bundled one-colour icons, chat names carry a person or robot icon, and
+  your own messages have a yellow bar at the left. Emoji in titles and messages stay as written.
+  Contributed by @hanaseleb (#2705, #2706, #2702).
+- **Settings in the Console's menu**: the entries that are set once and rarely touched fold under one
+  **⚙️ Settings** entry at the bottom of the menu, so the views fit without scrolling. Inside, the
+  AIs come first (the default AI, then the child AI) with the running limit (− / +), then parent
+  mode, notes after Done and automation; notifications and web push; list updates and single-key
+  shortcuts; switches, development preview and social destinations; passkeys; and
+  About last. The ▸ beside Settings is larger so it reads on a phone. It is closed
+  by default and remembered per browser. **List updates** now says its state (**on** / **paused**),
+  and a folded Settings entry shows ⏸ while the list is paused and 🧪 On while a development preview
+  is on. Contributed by @hanaseleb (#2727, #2704).
+
+### Fixed
+
+- **Night shift panel**: it no longer lists every thread ever handed over. The countdown and the
+  cancel button stay in view, each row shows how its thread is doing now, and tapping 🌙 again with
+  an empty box shows the current shift instead of handing over more (#2802).
+- **Console setting pickers close when you dismiss them right after opening.** Escape or a click
+  outside was ignored for a moment, and a picker closed in that moment left Escape blocked in the
+  rest of the Console (#2768).
+- **A completion candidate or an open question survives turns nobody started** on the Console: a
+  wait's result, another session's message and a restart no longer clear it. Your reply does (#2789).
+- **A turn that broke off is shown as failed.** An agent process that went away without a result left
+  the conversation looking finished, and a scheduled run was recorded as a success (#2789).
+- **Upgrade notices are finished after their restart**, on every frontend, instead of staying open
+  on the Console (#2789).
+
+- **On a phone, a decision card's answer field stays in sight with the keyboard up.** The thread's
+  head, family list, notes and composer filled the visible height, so the conversation and the
+  card's field in it shrank to nothing. They now step aside while the field is typed in, and the
+  card's own buttons keep the focus so a tap lands. Contributed by @hanaseleb (#2731, #2730).
+- **On a phone, the note field under a decision card's opened detail no longer touches the buttons.**
+  Contributed by @hanaseleb (#2723).
+- **A note typed on a decision card is the value a choice asks for.** Typing in the note field and
+  then tapping a choice that asks for text or a number opened a second field for the same text.
+  One tap now sends the note as that value; date and time choices, and a number choice whose note
+  is not a number, still open their field. Contributed by @hanaseleb (#2733, #2732).
+- **A decision card's own buttons work while its note field has the focus.** In Safari, tapping
+  **✏️ Another answer**, a choice marked ✎ or **More ▾** after typing in (or just tapping) the
+  card's note field showed nothing: the card was kept as it was to protect the field being typed in.
+  The tap now releases that field first, and the note's text stays.
+  Contributed by @hanaseleb (#2755, #2754).
+
+## [6.2.0] - 2026-12-30
+
+The main addition is anonymized conversations with Codex. See the
+[release notes](docs/releases/v6.2.0.md) for limits, upgrade and rollback. This version also collects
+the changes of the 6.1.x releases.
+
+### Added
+
+- **Anonymized conversations with Codex**: anonymization now covers Codex as well as Claude Code. It
+  uses your ordinary ChatGPT sign-in; no API key is needed. Files, command output and program calls
+  are covered, and real names are put back in the answer. Images, subagents, plugins and other
+  connections are off in these conversations. See [Codex](docs/anonymization.md#codex) (#2597).
+- **Results of scheduled AI tasks**: every run is recorded with its status, duration and
+  conversation, and `GET /api/tasks/{id}/runs` lists them. `/api/tasks` also accepts `weekdays` and
+  `run_at` (once, at a date and time), and `channel_id` is optional. Agents are now told how to
+  register a schedule when you ask for one. An external scheduler can report its jobs' next run and
+  results. See [Schedules](docs/schedules.md) (#2751).
 - **Pause list updates**, at the top of the Console's menu, keeps the list from reordering while you
   read it. A notice says when changes are waiting, and the open conversation still receives messages.
   It is off by default and applies to one tab until it is reloaded.
@@ -43,6 +121,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A one-time task no longer runs again after a failure.** When its run failed or its conversation
+  could not be opened, it stayed on and repeated a day later. It is now used up when it starts,
+  also when a restart cuts it off (#2764).
+- `POST /api/tasks` refuses an interval of zero or less, which could stall the scheduler, and
+  times that are out of range (#2764).
 - **An anonymized conversation counts a known person once in an approval line.** When the detector
   reported `決裁は` together with a name the table already had, the whole phrase got an alias of its
   own, so the model saw one more person. The name now keeps its alias and `決裁は` stays readable.

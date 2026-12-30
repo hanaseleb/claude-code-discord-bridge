@@ -6,7 +6,8 @@ the answer.
 
 There are two modes. The **message gateway** described first covers the text of a message, and
 `/ask` uses it. [**Whole conversations**](#anonymizing-a-whole-conversation) covers everything
-Claude Code sends: files it reads, output of commands, tool arguments. Both are off by default.
+Claude Code or [Codex](#codex) sends: files it reads, output of commands, tool arguments. Both are
+off by default.
 
 The intent is narrow and worth stating plainly: the safe model your company
 provides is often not good enough, and the model people actually want to use
@@ -232,6 +233,9 @@ Claude Code ──► relay on 127.0.0.1 ──► detector on your CPU ──�
 A detector only points at names. The table replaces them, as in the message gateway, so every
 replacement can be undone exactly.
 
+The relay answers only requests that carry a secret made for that one launch. The CLI gets it in
+its environment, not in its arguments, which other users of the computer can read.
+
 ## Setting it up
 
 The default installer needs Python's `venv` and `ensurepip` modules. On Debian or Ubuntu,
@@ -253,6 +257,10 @@ you are responsible for the packages in that interpreter.
 The detector is optional. It gets an interpreter of its own under `~/.ccdb/anonymize/detector`,
 and every package and model file is checked against a pinned digest. After the installation it runs
 offline. Without it, a conversation with anonymization on is refused and says what is missing.
+
+`ccdb anonymize status` checks the detector and the setup of Claude Code. It does not check the
+[sign-in and settings of Codex](#codex); the Console does, and a Codex turn that cannot run
+anonymized is refused with the reason.
 
 Whether a conversation is anonymized is a property of its runner:
 
@@ -302,6 +310,10 @@ Limits:
 - The relation is found when a name first gets its alias. A login that a conversation has already
   sent keeps the alias it had. Unusual readings, logins without a separator (`ksato`) and logins from
   a given name are not related at all.
+- When a name that was found overlaps the edge of a mail address, the whole stretch gets one address
+  alias. If `Contact sakura` was reported, `Contact sakura@tidepool.example` is sent as a single alias
+  such as `person-002@example.invalid`. No part of it stays readable, but the model does not see the
+  extra word either. Restoring the alias brings back the full original text.
 - A family name of one character is hidden together with its title (`林さん`), because the character
   alone is part of many words. It is not related to the full name.
 - A Japanese full name whose family or given name has one character (`林 太郎`, `佐藤 翔`) gets a new
@@ -381,7 +393,7 @@ stopped, and the message says that names may have been sent.
 | Images and PDF files | Refused in a message. Read by the agent: the model gets a note instead |
 | Reasoning from before anonymization was on | Left out of the request |
 | Tools that run at the provider | The request is refused |
-| Codex, pi, Antigravity, AG-UI and local backends | The turn is refused |
+| pi, Antigravity, AG-UI and local backends | The turn is refused |
 | Container, `bwrap`, `native` and `ssh` execution, `CCDB_AGENT_USER` | The turn is refused |
 | Bedrock, Vertex, Foundry | The turn is refused |
 | Endpoint, proxy or telemetry set by managed or project settings | The turn is refused |
@@ -389,9 +401,26 @@ stopped, and the message says that names may have been sent.
 An endpoint in your own `~/.claude/settings.json` or in `ANTHROPIC_BASE_URL` is used, behind the
 relay, if it is reached over HTTPS or on this computer.
 
-**Codex.** codex-cli 0.180.0 did work with its endpoint replaced and a ChatGPT login. But its
-requests use another format, with the arguments of a tool as program text and with metadata of the
-turn in headers. The relay does not rewrite those, so Codex is refused rather than half covered.
+### Codex
+
+Codex works with its ordinary ChatGPT sign-in (`codex login`). No API key is needed and nothing is
+billed separately: it uses your plan like any other Codex turn. The relay passes the sign-in of the
+CLI on to `chatgpt.com` and does not store it. Text conversations on the default connection are
+covered, in the host execution environment. The turn is refused with an API key sign-in, another
+connection, an image in the message, or Codex settings in the project's `.codex/config.toml` or in
+`/etc/codex`.
+
+- The relay builds each request from the fields it knows and refuses any other, so a Codex update
+  can stop anonymized turns until ccdb follows. Tested with codex-cli 0.180.0.
+- Metadata of the turn, such as the working directory and the installation, is left out. The random
+  session identifiers stay: without them the provider does not find its prompt cache.
+- The model is offered only the tools that run on this computer: programs, commands and patches.
+  Subagents, plugins, apps, hooks, web search and Codex memories are off.
+- Your own `~/.codex/config.toml` is ignored for these turns. `AGENTS.md` and skills are read, and
+  anonymized. Long ones make the first turn slow, because the detector reads them once.
+- Turns run with `codex exec`, also when `CCDB_CODEX_TRANSPORT=app-server` is set.
+- Codex keeps its history with real names in `CODEX_HOME`, as always. Memories are off so that a
+  later conversation without anonymization does not summarise it.
 
 ## What it costs
 

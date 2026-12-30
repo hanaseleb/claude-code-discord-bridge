@@ -17,7 +17,9 @@ It is off until you turn something on.
 - **For one conversation**: choose it before you send (**Change** in the line above the capture
   box) or later with 🛡️ in the conversation's header. `/anonymize on` and `/anonymize off` do the
   same in Discord, Teams and the Console.
-- **For a scheduled task**: send `"anonymize": true` with `POST /api/tasks`.
+- **For a scheduled task**: send `"anonymize": true` with `POST /api/tasks`. A task that an agent
+  registers from an anonymized conversation, or that continues one, is anonymized
+  [without it](guide/automation.md#anonymizing-a-task).
 
 ## See what applies
 
@@ -34,7 +36,7 @@ It is off until you turn something on.
 | its parent is anonymized | A conversation that is on started it |
 | it received text from an anonymized conversation | A message or report came from one |
 | continues an anonymized session | It resumes or forks one |
-| set on the scheduled task | The task was created with `anonymize` |
+| set on the scheduled task | The task was created with `anonymize`, or from or into an anonymized conversation |
 | chosen for this conversation / global default | As it says |
 
 ## Before the context is known
@@ -63,8 +65,9 @@ Titles, triage, working out the context, inbox sorting, checking finished thread
 goal advice and quick questions follow the same setting. A call that cannot be anonymized is not
 made: the conversation keeps its old title, for example. The same happens when checking the text
 takes longer than the call may last, which is likely right after the detector is installed; what was
-checked is remembered, so a later call gets through. Calls to Codex are not made. While the mode is in use, the thread
-finder answers with the plain search. An anonymized Codex conversation cannot be compacted.
+checked is remembered, so a later call gets through. These calls are not made to Codex, whose
+[conversations](anonymization.md#codex) are anonymized. While the mode is in use, the thread finder
+answers with the plain search. An anonymized Codex conversation cannot be compacted.
 
 ## Limits
 

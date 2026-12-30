@@ -18,11 +18,13 @@ Ouvrez plusieurs fils simultanément. Chacun constitue une session IA indépenda
 
 ### Tâches planifiées (SchedulerCog)
 
-Enregistrez des tâches Claude Code périodiques depuis une conversation Discord ou via l’API REST sans modifier le code ni redéployer. Elles sont conservées dans SQLite et suivent un calendrier configurable. Claude peut enregistrer lui-même des tâches en session via `POST /api/tasks`.
+Demandez un travail récurrent ou ponctuel dans une conversation (« chaque jour ouvré à 9 h, résume les nouvelles issues ») ou enregistrez-le via l’API REST, sans modifier le code ni redéployer. L’agent sait comment l’enregistrer avec `POST /api/tasks` et vous indique la date de la prochaine exécution. Les tâches sont conservées dans SQLite.
+
+Chaque exécution conserve un résultat : son état, sa conversation et, en cas d’échec, la raison. Consultez-les avec `GET /api/tasks/{id}/runs`. Un travail ponctuel est considéré comme consommé dès son démarrage : une exécution échouée ou interrompue n’est donc pas répétée par accident. Voir [Planifications](../../schedules.md).
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 
@@ -180,7 +182,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**Démarrage différé (`auto_start=false`)** — Ouvrez une conversation et publiez un message initial sans lancer l’agent. L’agent démarre lorsqu’un utilisateur répond. Sur Discord, dans la Console et sur Teams, il reçoit d’abord la réponse, puis le message initial, signalé comme contexte et non comme instructions. Jusqu’à 80 000 caractères du message initial sont inclus ; au-delà, il est coupé et l’agent en est informé. Sur Discord, un message initial dépassant la limite par message est publié en plusieurs messages, et jusqu’à 40 messages précédant la première réponse humaine sont relus. Voir [Teams](../../teams.md) pour la façon dont le relais y conserve la publication.
+**Démarrage différé (`auto_start=false`)** — Ouvrez une conversation et publiez un message initial sans lancer l’agent. L’agent démarre lorsqu’un utilisateur répond. Sur Discord, dans la Console et sur Teams, il reçoit d’abord la réponse, puis le message initial, signalé comme contexte et non comme instructions. Jusqu’à 80 000 caractères du message initial sont inclus ; au-delà, il est coupé et l’agent en est informé. Sur Discord, un message initial dépassant la limite par message est publié en plusieurs messages, et jusqu’à 40 messages précédant la première réponse humaine sont relus. Voir [Teams](../../teams.md) pour la façon dont le relais y conserve la publication. Tant que personne n’a répondu, la conversation porte le marqueur `❓` et une carte demande s’il faut commencer le travail.
 
 ```bash
 # Post a notification; the agent starts when the user replies
@@ -251,9 +253,11 @@ Lorsque le travail semble terminé, l’agent indique à l’utilisateur que le 
 
 En option, une candidature assortie de preuves (livrables, vérifications, périmètre) peut se clôturer automatiquement après vérification par ccdb de l’absence d’attente, de demande de décision ou d’enfant inachevé. Le temps écoulé seul ne suffit jamais et les envois, publications ou paiements sont exclus. Si le Workspace utilise Git, la [vérification du Vault](../../vault-guard.md) peut aussi empêcher la clôture d’une candidature. Si un tour laisse de nouvelles notes non enregistrées ou non livrées, le même agent reçoit une seule relance automatique pour terminer leur enregistrement. La conversation n’affiche aucun avertissement Git et la candidature reste ouverte jusqu’à l’intégration des notes. La clôture automatique est désactivée par défaut. Voir [Clôture automatique sur preuves](../../auto-complete.md).
 
+Aucun tour ne laisse un fil sans prochaine étape. Si un tour se termine sans carte, sans candidature à la clôture et sans rien qui relance le fil, le relais demande une fois à l’agent quelle est la suite, puis, si cela ne suffit pas, vous envoie une carte. Il ne clôt jamais le fil de lui-même. Cette fonction est activée par défaut et `CCDB_SETTLE_TURNS=0` la désactive. Voir [Comment un tour se termine](../../turn-endings.md).
+
 Le titre d’un fil dans lequel une tâche planifiée doit publier plus tard (suivi enregistré avec `thread_id` ou `ScheduleWakeup`) porte **⏰** pendant l’attente. Un fil qui reprendra seul ne paraît plus abandonné. À chaque cycle, le planificateur synchronise le marqueur avec la table des tâches. Il disparaît au déclenchement d’une tâche ponctuelle ou à la désactivation ou suppression de la tâche, suit `✅` si les deux s’appliquent et survit au renommage automatique. Les fils avec une attente active (`POST /api/waits`) portent le même **⏰** jusqu’à sa fin ou son annulation. `CCDB_SCHEDULED_THREAD_MARKER` modifie `⏰` (vide pour désactiver).
 
-À la fin d’un tour, le même emplacement que `✅` indique qui doit agir. **❓** signale qu’une réponse est attendue (AskUserQuestion ouvert ou appel à `POST /api/threads/{thread_id}/waiting` pour obtenir votre décision) et **⚠️** une erreur. Un seul marqueur de résultat (`✅` / `❓` / `👀` / `📋` / `⚠️`) apparaît à la fois, toujours devant `⏰`. Votre réponse suivante l’efface. Les états variables à chaque message, comme « en cours », restent sur les réactions emoji. Discord autorise deux renommages par fil en dix minutes, donc le titre indique seulement les états qui durent au-delà d’un tour. Une fois cette limite atteinte, le service répond en quelques secondes avec `202 {"status": "queued"}` et le renommage se fait automatiquement dès que possible. Les demandes intermédiaires sont regroupées pour appliquer uniquement le dernier état. `CCDB_WAITING_THREAD_MARKER` et `CCDB_ERROR_THREAD_MARKER` modifient `❓` et `⚠️` (vide pour désactiver).
+À la fin d’un tour, le même emplacement que `✅` indique qui doit agir. **❓** signale qu’une réponse est attendue (AskUserQuestion ouvert ou appel à `POST /api/threads/{thread_id}/waiting` pour obtenir votre décision) et **⚠️** une erreur. Un seul marqueur de résultat (`✅` / `❓` / `👀` / `📋` / `⚠️`) apparaît à la fois, toujours devant `⏰`. Votre réponse suivante l’efface. Les tours que vous n’avez pas lancés, comme le résultat d’une attente, [le conservent sauf si quelque chose a changé](../../turn-endings.md#turns-nobody-started). Les états variables à chaque message, comme « en cours », restent sur les réactions emoji. Discord autorise deux renommages par fil en dix minutes, donc le titre indique seulement les états qui durent au-delà d’un tour. Une fois cette limite atteinte, le service répond en quelques secondes avec `202 {"status": "queued"}` et le renommage se fait automatiquement dès que possible. Les demandes intermédiaires sont regroupées pour appliquer uniquement le dernier état. `CCDB_WAITING_THREAD_MARKER` et `CCDB_ERROR_THREAD_MARKER` modifient `❓` et `⚠️` (vide pour désactiver).
 
 Les actions attendues sont distinguées pour que la liste des salons serve aussi de liste de tâches. **❓** indique qu’une réponse suffit (question, choix, feu vert ou refus), **👀** un livrable à examiner (`POST /api/threads/{thread_id}/review`) et **📋** une tâche que vous seul pouvez effectuer hors discussion, comme une manipulation dans une interface, une connexion ou MFA, une approbation ou un paiement (`POST /api/threads/{thread_id}/action`). L’agent choisit un marqueur en fin de tour. Tous partagent l’unique emplacement de résultat avec `✅` / `⚠️`. `CCDB_REVIEW_THREAD_MARKER` et `CCDB_ACTION_THREAD_MARKER` modifient `👀` et `📋` (vide pour désactiver).
 
@@ -405,6 +409,10 @@ Pour afficher une liste de travail en colonnes par statut, section, projet ou ob
 
 Pour donner à la liste plus de place sur l’écran du téléphone, activez **🧪 Development preview → 📱 Compact phone header**. L’utilisation de l’IA, la recherche de messages et le filtre deviennent des icônes sur une seule ligne d’en-tête, et la zone de saisie rapide n’affiche qu’une ligne tant qu’on ne la touche pas. L’option est désactivée par défaut et l’affichage sur grand écran ne change pas. Voir [En-tête compact pour téléphone](../../console.md#compact-phone-header-development-preview).
 
+Pour essayer une palette sombre neutre avec des angles Fluent et une sélection plus visible, activez **🧪 Development preview → Fluent 2 appearance**. La disposition reste la même. L’option est désactivée par défaut et s’applique à toutes les personnes qui utilisent le serveur. Voir [Apparence Fluent 2](../../console.md#fluent-2-appearance-development-preview).
+
+Pour basculer la Console entre le japonais et l’anglais, utilisez le sélecteur **JA | EN** à côté du nom, en haut du menu. Le navigateur mémorise ce choix.
+
 Pour poser une question courte sans démarrer de fil, activez **🧪 Development preview → Ask AI**, puis appuyez sur **Alt+Q** ou sur le bouton **Ask AI**. Claude, Codex, pi ou agy répond dans une petite fenêtre. Rien n’est enregistré, sauf si vous choisissez **Continue in a thread**. L’option est désactivée par défaut. Voir [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
 
 Pour modifier des fichiers `.drawio` dans la Console, définissez `CONSOLE_DRAWIO_ORIGIN` sur un éditeur draw.io que vous hébergez et activez **🧪 Development preview → draw.io diagrams**. L’enregistrement vérifie que personne d’autre n’a modifié le fichier, et vous pouvez demander à l’IA du fil de changer une seule forme ou tout le diagramme. L’option est désactivée par défaut. Voir [Modifier des diagrammes draw.io dans la Console](../../drawio.md).
@@ -441,7 +449,7 @@ Avec un Workspace configuré, `#note/<vault path>` ou **📝 Find a note** ouvre
 
 ![La visionneuse de notes affichant une note des objectifs](../../images/guide/en/note-viewer.png)
 
-Le bouton 📄 près de la réponse préremplit une demande de synthèse du fil en une page HTML à joindre. Comme 🌙, il n’envoie rien. Il disparaît sur les écrans d’une largeur de 700 px ou moins pour laisser la largeur à la saisie. `CCDB_HTML_BRIEF_TEMPLATE_FILE` remplace le texte intégré et `{{project}}` y prend la valeur du projet Ebi Workspace du fil.
+Le bouton 📄 près de la réponse préremplit une demande de synthèse du fil en une page HTML à joindre. Comme 🌙, il n’envoie rien. Sur les écrans d’une largeur de 700 px ou moins, il se place avec 📎, 🌙 et **Send** dans un bloc 2×2 à droite de la zone de saisie ; il n’est masqué que si un tel écran a aussi une hauteur de 500 px ou moins, comme un petit téléphone en mode paysage. `CCDB_HTML_BRIEF_TEMPLATE_FILE` remplace le texte intégré et `{{project}}` y prend la valeur du projet Ebi Workspace du fil.
 
 Les conversations parentes affichent un panneau repliable **Delegated work** indiquant l’état des enfants et petits-enfants, les derniers rapports et les nombres de tâches actives, à examiner et terminées. Ouvrez un enfant pour l’inspecter. Utilisez **Back to parent** pour le parent direct ou **Main conversation** pour la racine. Adressez normalement demandes et décisions au parent. La possibilité de répondre aux enfants reste masquée jusqu’au choix de **Reply directly to this child**. Voir le [guide de la console](../../console.md#parent-conversations-and-delegated-work).
 
@@ -465,7 +473,7 @@ Si le bot redémarre en pleine session, les sessions interrompues des fils Disco
 
 - **Automatique lors d’une mise à niveau** — `AutoUpgradeCog` recense toutes les sessions actives juste avant le redémarrage de mise à niveau du paquet et les marque automatiquement.
 - **Automatique lors d’un arrêt propre** — `ClaudeChatCog.save_running_turns()` marque toutes les sessions en cours chaque fois que le bot s’arrête proprement (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
-- **Automatique après un plantage** — Chaque tour en cours est aussi consigné pendant son exécution. Un tour coupé par SIGKILL ou par un manque de mémoire reprend donc au démarrage suivant. Après deux reprises automatiques consécutives qui se terminent elles aussi par un plantage, ou une interruption de plus de 5 minutes, la conversation est informée de son arrêt au lieu d’être reprise, et une réponse suffit à la poursuivre. Voir [Fiabilité à l’exécution](../../runtime-reliability.md#turns-cut-off-by-a-crash).
+- **Automatique après un plantage** — Chaque tour en cours est aussi consigné pendant son exécution. Un tour coupé par SIGKILL ou par un manque de mémoire reprend donc au démarrage suivant. Après deux reprises automatiques consécutives qui se terminent elles aussi par un plantage, ou une interruption de plus de 5 minutes, la conversation est informée de son arrêt et marquée `⚠️` au lieu d’être reprise, et une réponse suffit à la poursuivre. Voir [Fiabilité à l’exécution](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 - **Manuel** — Toute session peut appeler directement `POST /api/mark-resume`.
 
 Un tour repris peut répéter une action déjà effectuée par le tour interrompu, comme une publication ou un appel à un autre service. Le prompt de reprise demande à l’agent d’indiquer d’abord où en sont les choses.
@@ -564,7 +572,7 @@ L’opérateur définit le choix par défaut et une liste autorisée dans l’en
 
 ### Conversations anonymisées — Gardez les noms sur votre ordinateur
 
-Travaillez sur les documents d’un client avec Claude Code pendant qu’un relais sur votre ordinateur remplace les noms qu’il trouve dans tout ce qui est envoyé au modèle, y compris les fichiers lus par l’agent, la sortie des commandes et les arguments des outils. Les vrais noms sont rétablis dans la réponse. Cette fonction est désactivée par défaut.
+Travaillez sur les documents d’un client avec Claude Code ou Codex pendant qu’un relais sur votre ordinateur remplace les noms qu’il trouve dans tout ce qui est envoyé au modèle, y compris les fichiers lus par l’agent, la sortie des commandes et les arguments des outils. Les vrais noms sont rétablis dans la réponse. Cette fonction est désactivée par défaut.
 
 ```bash
 ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
@@ -573,7 +581,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 Réglez ensuite un contexte ou un projet sur **On** dans la Console, ou saisissez `/anonymize on` dans une conversation (Discord, Teams ou la Console). `/anonymize` seul affiche l’état et sa raison. Si l’anonymisation ne peut pas fonctionner, rien n’est envoyé.
 
-La détection peut manquer des noms : ajoutez ceux que vous connaissez au [dictionnaire](../../anonymization.md#give-it-a-dictionary). Ces conversations nécessitent le moteur `claude` et l’environnement d’exécution `host`, et n’acceptent ni images, ni fichiers PDF, ni recherche web, ni serveurs MCP. Guide : [docs/anonymize-contexts.md](../../anonymize-contexts.md) · limites : [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
+La détection peut manquer des noms : ajoutez ceux que vous connaissez au [dictionnaire](../../anonymization.md#give-it-a-dictionary). Ces conversations nécessitent le moteur `claude`, ou `codex` avec sa [connexion ChatGPT](../../anonymization.md#codex), et l’environnement d’exécution `host`, et n’acceptent ni images, ni fichiers PDF, ni recherche web, ni serveurs MCP. Guide : [docs/anonymize-contexts.md](../../anonymize-contexts.md) · limites : [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

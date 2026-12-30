@@ -18,7 +18,7 @@ means one instance and one execution environment per person ([ADR-0013](adr/0013
 See [ADR-0010](adr/0010-add-an-api-first-console-on-its-own-listener.md) and, for sign-in,
 [ADR-0012](adr/0012-sign-in-to-the-console-with-passkeys-by-default.md).
 
-**ℹ️ About this Console**, at the bottom of the menu, shows the running version, with links to the
+**ℹ️ About this Console**, under **⚙️ Settings** at the bottom of the menu, shows the running version, with links to the
 repository, release notes, guide and issue form. It also introduces the optional Ebi Workspace
 plugin and the author. The version is shown only after sign-in.
 
@@ -84,9 +84,9 @@ if it is among the browser's languages and English otherwise.
 | **🧭 Goals** | Check whether daily work serves your long-term goals, and plan with AI. An optional [Workspace](#optional-ebi-workspace) note adds due dates, milestones and project tasks. See [Goals](#goals). Reachable with `g o` |
 | **Inbox** | The ball is on you: ❓ waiting for an answer, 👀 something to review, 📋 a task only you can do, ⚠️ a failed turn |
 | **Done?** | 🏁 Completion candidates: the agent believes the work is finished. Confirm it with Done (`e`), or [let the AI check](#letting-the-ai-check-and-complete) the list and complete what is finished; until then it stays listed and is never hidden by "✅ Done hidden". **🃏 Confirm one by one** goes [through them in a row](#confirming-completion-candidates-one-by-one). Reachable with `g c` |
-| **Running / waiting** | Turns in progress, turns queued for a slot and threads waiting to resume automatically after a [registered wait](waits.md) |
+| **Running / waiting** | Turns in progress, turns queued for a slot and threads [waiting to resume automatically](turn-endings.md#what-resumes-by-itself), with the reason and the next run time |
 | **To do** | Work you wrote down that no agent has yet |
-| **Idle** | The agent stopped without saying whose move it is. [**🤖 Let the AI check and complete**](#letting-the-ai-check-and-complete) reads the listed threads and completes the finished ones |
+| **Idle** | The agent stopped without saying whose move it is. New turns [no longer end like this](turn-endings.md); older threads stay until their next turn. [**🤖 Let the AI check and complete**](#letting-the-ai-check-and-complete) reads the listed threads and completes the finished ones |
 | **Tree** | Everything open, grouped by project (or Workspace folder when none is typed in), children under their parent |
 | **Recent** | Every item, finished ones included, newest activity first, grouped by day. Rows in Running / waiting show their specific status without a second list label |
 | **Snoozed / Done** | Hidden until the snooze ends / finished — by you: an agent's marker never moves an item here |
@@ -113,7 +113,8 @@ not know yet (`CLI_SESSIONS_PATH`, filtered by `/sync-settings`); it starts when
 For Codex, type **/compact** and press **Enter** to run native compaction. A partial name
 still completes with Enter or Tab; Shift+Enter still inserts a newline. The progress message
 stays beside the reply box until the operation finishes or reports an error, and a failed
-command remains available for retry. Compaction is refused while a turn is running.
+command remains available for retry. Compaction is refused while a turn is running,
+and in an [anonymized conversation](anonymize-contexts.md#the-relays-own-model-calls).
 
 After a successful manual compaction, the old context badge is cleared until the next reply
 measures the new history. An unknown measurement is not shown as zero. App-server turns
@@ -135,6 +136,9 @@ reordering the list. While paused it reads **⏸ List updates: paused**, and the
 - Your own edits and changes of view can refresh the list. It stays paused afterwards.
 - Choosing it again fetches the current list immediately.
 - Pausing is off by default, affects only this tab and ends on reload.
+
+**🧪 Development preview** is under **⚙️ Settings** in the menu; while any preview is on, the
+Settings entry shows **🧪 On** even when it is folded.
 
 ### Kanban layout (development preview)
 
@@ -174,7 +178,8 @@ the variable the switch does not appear. See [Edit draw.io diagrams in the Conso
 ### Fluent 2 appearance (development preview)
 
 Turn on **🧪 Development preview → Fluent 2 appearance** to try a dark neutral palette,
-Fluent corner radii, monochrome icons and outlined badges. A bar marks the selected row, an underline marks
+Fluent corner radii and outlined badges. Built-in menu and status symbols use bundled
+Fluent System Icons. Emoji in thread titles and messages stay as written. A bar marks the selected row, an underline marks
 active filters and italics indicate AI guesses. The layout stays the same. The switch is
 off by default. The setting applies to everyone on the server. The tab where you change it updates
 at once; other open tabs update when they are reloaded or open **🧪 Development preview**.
@@ -250,7 +255,7 @@ chosen for you: "Auto" means "as currently set", and the summary names what that
 
 ## Post to social networks
 
-Open **Social destinations** in the sidebar or use the gear beside **Post to social networks**
+Open **Settings → Social destinations** in the sidebar or use the gear beside **Post to social networks**
 in the capture box. Check the networks you want, then set each one up:
 
 - **One language**: keep **Original** (the default) to post the text unchanged, or choose
@@ -807,7 +812,7 @@ until you leave that list or clear the explicit filter.
 
 `j`/`k` move, `Enter` opens, `Esc` closes, `e` done, `1`–`4` priority P0–P3, `s` snooze until
 tomorrow 09:00, `c` write down work (the first line is the title, further lines become a note; `Ctrl+Enter` adds it — in every text box `Enter` is a newline and `Ctrl+Enter` sends), `r` reply, `/` filter, `h` hide/show done, `p` pin, `g` then `f`/`i`/`c`/`a`/`u`/`t`/`w`/`d` switches
-view, `?` help. Clearing **Single-key shortcuts** in the menu turns off the letter, number, `/`
+view, `?` help. Clearing **Single-key shortcuts** under **Settings** in the menu turns off the letter, number, `/`
 and `?` keys (see [Views](#views)). URLs carry the view and the open item (`/#me/t1234`), so a
 link can point at a single item.
 
@@ -830,7 +835,8 @@ dialog says so: the scheduler then keeps using its own fallback file.
 
 The job list comes from `CCDB_AUTOMATION_JOBS_URL` — a JSON array (or `{"jobs": [...]}`) of
 `{id|job_id, name, group, enabled, schedules|active_schedules, ai_routes, last_ai,
-last_run_at}`. `last_ai` is shown when the relay has no record of the job's last spawn. A job whose
+last_run_at}`, and optionally
+[the next run and results](schedules.md#show-the-jobs-of-your-own-scheduler). `last_ai` is shown when the relay has no record of the job's last spawn. A job whose
 `ai_routes` are all `direct` is flagged: its script calls an AI itself, so the choice has no
 effect yet. Without it, or
 when the scheduler is down, the dialog shows only the jobs already named in the policy. See
@@ -938,7 +944,7 @@ Console's own HTTPS address or a real mailbox. Replacing the key invalidates eve
 device; each turns push on again.
 
 **2. Turn it on, on each device.** Open the Console over HTTPS (see above) and tap
-**📱 Push to this device** in the menu. The browser asks for permission once; a test
+**📱 Push to this device** under **Settings** in the menu. The browser asks for permission once; a test
 notification arrives at once. Tap it again to stop.
 
 - **Android (Chrome, Edge, Firefox):** works from the browser tab. For the most reliable delivery,
@@ -1574,7 +1580,8 @@ going), `GET` returns `{available, run}` and `DELETE` stops it.
 
 Use `status:auto_resume` to find **⏳ Waiting to resume automatically** threads.
 The Console derives this status from a board item with `status: "idle"` and
-`awaiting_job: true` when the thread is neither running, queued nor paused.
+`awaiting_job: true` when the thread is neither running, queued nor paused. `resume` says
+[why and when](turn-endings.md#what-resumes-by-itself).
 The board API keeps the original status.
 
 The filter box (`/`) reads rules, not only words. Terms are ANDed; a comma inside a value means OR;

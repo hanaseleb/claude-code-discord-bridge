@@ -65,12 +65,15 @@
 - **協調チャンネル** — `COORDINATION_CHANNEL_ID` 環境変数は AI Lounge チャンネルのデフォルトフォールバックとして使用（Bot 側のライフサイクル自動通知は廃止）
 
 ### スケジュールタスク
-- **SchedulerCog** — 30 秒マスターループを持つ SQLite バックエンドの定期タスク実行エンジン
-- **自己登録** — チャットセッション中に `POST /api/tasks` でタスクを登録
+- **SchedulerCog** — 30 秒マスターループを持つ SQLite バックエンドのタスク実行エンジン
+- **自己登録** — 会話でスケジュールを頼むと、エージェントが `POST /api/tasks` で登録
+- **曜日と日時** — 一定間隔、指定した曜日（`weekdays`）、または `run_at` の日時に一度だけ実行。一度きりの作業は開始した時点で使用済みになり、失敗しても繰り返されません
+- **実行ごとの結果** — `GET /api/tasks/{id}/runs` で、最近の実行がどう終わったかを会話とともに一覧表示（[スケジュール](../../schedules.md)を参照）
 - **コード変更不要** — ランタイムでタスクを追加・削除・変更
 - **有効/無効切り替え** — 削除せずにタスクを一時停止（`PATCH /api/tasks/{id}`）
 - **タスクごとのバックエンドとモデル** — `backend` / `model` でタスクを特定のバックエンド（必要ならモデルも）に固定できます。固定していないタスクは、現在の `/backend` と `/model` に従い続けます
 - **Waits** — `POST /api/waits` でセッションは CI 実行中にターンを終えられます。ccdb がプローブをポーリングし、完了したらスレッドを再開します（再起動をまたいで保持。`docs/waits.md` を参照）
+- **どのターンの後にも次の一手** — カードも完了候補も、スレッドを再開させるものもないまま終わったターンには、自動で一度だけ続きを促し、それでも決まらなければあなたにカードを送ります（[ターンの終わり方](../../turn-endings.md)を参照）
 
 ### CI/CD 自動化
 - **Webhook トリガー** — GitHub Actions や任意の CI/CD システムから Claude Code タスクをトリガー
@@ -137,7 +140,7 @@
 - **pi バックエンド**（オプション）— `/backend pi` で [pi](https://github.com/earendil-works/pi) CLI を実行します。pi は Anthropic・OpenAI・Google・GitHub Copilot・OpenAI 互換のローカルサーバーを 1 つのエージェントの背後に正規化します。pi は非対話モードで sandbox も承認ループも持たないため、ccdb はデプロイ環境に `CCDB_PI_ALLOW_UNSANDBOXED=1` が設定されるまでターンを拒否します（スレッド単位では設定できません。できてしまうと、任意の Discord ユーザーが自分に許可を出せてしまうためです）。また `CCDB_PI_APPROVE_PROJECT=1` がない限り、プロジェクト固有の `.pi/` 設定・skill・extension は読み込みません — [docs/pi-backend.md](../../pi-backend.md)参照
 - **`/ask` — 明示的なエスカレーション**（オプション）— 匿名化済みかつ単体で完結する質問を 1 件だけ、プロジェクトの文脈もファイルもツールも与えずに強力な外部モデルへ送り、回答内で実名を復元します。ツールは deny list ではなく空の *allow* list（`--tools ""`）で制御します — deny list は CLI がツールを追加するたびに書き換えが必要になるためです。分離は spawn のたびに検証されます。送信前にはローカルのジャッジが、置換によって質問の主題そのものが隠されていないかを確認します —「`org-002` の良い点と悪い点」は完璧に匿名化されている一方で回答不能です — 該当する場合は送信を保留します（`force: true` で上書き可能）— [docs/escalation.md](../../escalation.md)参照
 - **匿名化ゲートウェイ**（オプション）— プロンプトが Claude または Codex へ届く前に組織を識別する語を安定した alias へ置換し、回答内で復元。ローカルモデルが置換漏れを確認し、デフォルトでは漏れを検出すると送信をブロックします。`CCDB_ANONYMIZE_POLICY=adopt` を指定すると、報告された語に対して alias を対応表へ発行したうえで送信するため、新しい顧客名が出てくるたびに誰かが手で rules file を編集するまでコマンドが止まる、という事態を避けられます。rules file を作成するまでは無効です — [docs/anonymization.md](../../anonymization.md)参照
-- **匿名化した会話**（オプション）— ローカルのリレーが、ファイル、コマンドの出力、ツールの引数を含め、Claude Code が送るすべての内容の名前を置き換え、答えの中で復元します。名前の検出は `ccdb anonymize install` の後に CPU 上で行い、保護できないものは拒否します。Console でコンテキストまたはプロジェクトごとに、あるいは `/anonymize on` で 1 つの会話だけオンにできます — [docs/anonymize-contexts.md](../../anonymize-contexts.md) と [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation) を参照
+- **匿名化した会話**（オプション）— ローカルのリレーが、ファイル、コマンドの出力、ツールの引数を含め、Claude Code、または [ChatGPT のログイン](../../anonymization.md#codex)で使う Codex がモデルへ送るすべての内容の名前を置き換え、答えの中で復元します。名前の検出は `ccdb anonymize install` の後に CPU 上で行い、保護できないものは拒否します。Console でコンテキストまたはプロジェクトごとに、あるいは `/anonymize on` で 1 つの会話だけオンにできます — [docs/anonymize-contexts.md](../../anonymize-contexts.md) と [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation) を参照
 
 ---
 

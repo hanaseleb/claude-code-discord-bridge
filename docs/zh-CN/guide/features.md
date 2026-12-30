@@ -18,11 +18,13 @@
 
 ### 定时任务（SchedulerCog）
 
-无需修改代码、无需重新部署，通过 Discord 对话或 REST API 注册定期 Claude Code 任务。任务存储在 SQLite 中，按可配置的计划运行。Claude 可在会话中通过 `POST /api/tasks` 自我注册任务。
+在对话中提出定期或一次性的工作（例如“每个工作日 9 点汇总新的 issue”），或通过 REST API 注册，无需修改代码、无需重新部署。代理已被告知如何用 `POST /api/tasks` 注册，并会告诉你下次运行的时间。任务存储在 SQLite 中。
+
+每次运行都会保留结果：状态、对话，以及失败时的原因。可通过 `GET /api/tasks/{id}/runs` 读取。一次性工作在启动时即视为已用掉，因此失败或中断的运行不会被意外重复。参见[计划](../../schedules.md)。
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 
@@ -181,7 +183,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**延迟启动 (`auto_start=false`)** — 打开一个对话并发布种子消息，但不启动代理。用户回复时代理才会启动。在 Discord、Console 和 Teams 上，代理都会先收到回复，然后收到种子消息，后者会标明是背景信息而非指令。种子消息最多包含 80,000 个字符；超出部分会被截断，并告知代理。在 Discord 上，超过单条消息上限的种子消息会分成多条发布，并最多读回首条人工回复之前的 40 条消息。中继在 Teams 上如何保留该帖子，见 [Teams](../../teams.md)。
+**延迟启动 (`auto_start=false`)** — 打开一个对话并发布种子消息，但不启动代理。用户回复时代理才会启动。在 Discord、Console 和 Teams 上，代理都会先收到回复，然后收到种子消息，后者会标明是背景信息而非指令。种子消息最多包含 80,000 个字符；超出部分会被截断，并告知代理。在 Discord 上，超过单条消息上限的种子消息会分成多条发布，并最多读回首条人工回复之前的 40 条消息。中继在 Teams 上如何保留该帖子，见 [Teams](../../teams.md)。在有人回复之前，该对话会标记为 `❓`，并附有一张询问是否开始工作的卡片。
 
 ```bash
 # Post a notification; the agent starts when the user replies
@@ -252,9 +254,11 @@ ln -s "$PWD/skills/relay-thread-manager" ~/.codex/skills/relay-thread-manager   
 
 也可允许附有证据（交付物、验证、范围）的候选在 ccdb 确认没有等待项、决策请求或未完成子线程后自动关闭。绝不会仅因时间流逝而关闭，也不适用于发送、发布或付款。对于使用 Git 管理的 Workspace，[Vault 检查](../../vault-guard.md)也可能阻止候选自动关闭。如果某一轮留下了未保存或未交付的新笔记，中继会让同一代理自动继续一次，完成保存。对话中不显示 Git 警告；笔记合入之前，候选保持开启。自动完成默认关闭，见[基于证据的自动完成](../../auto-complete.md)。
 
+任何一轮都不会让线程停在没有下一步的状态。如果一轮结束时既没有卡片、完成候选，也没有任何会恢复线程的事项，中继会向代理询问一次接下来做什么，仍无结果则向你发送卡片。中继绝不会自行将线程标为完成。此功能默认开启，`CCDB_SETTLE_TURNS=0` 可关闭。见[一轮如何结束](../../turn-endings.md)。
+
 将来有定时任务发消息的线程（用 `thread_id` 注册的后续任务或 `ScheduleWakeup`）在等待期间标题前显示 **⏰**，让会自行恢复的线程不显得被遗忘。调度器每次循环依据任务表核对标记。一次性任务触发或任务禁用、删除时消失，与 `✅` 并存时排在其后，自动改名也保留。有活跃等待（`POST /api/waits`）的线程同样显示 **⏰**，直至等待结束或取消。`CCDB_SCHEDULED_THREAD_MARKER` 更改 `⏰`（空值禁用）。
 
-与 `✅` 同一位置在轮次停止时指明轮到谁：**❓** 表示等你回答，有未答的 AskUserQuestion 或代理需要你决策而调用了 `POST /api/threads/{thread_id}/waiting`；**⚠️** 表示本轮出错。一次只显示一个结果标记（`✅` / `❓` / `👀` / `📋` / `⚠️`），始终位于 `⏰` 前，你下次回复即清除。每条消息都可能变化的状态（如运行中）仍用表情反应。Discord 每线程每十分钟仅允许改名两次，因此标题只放持续超过一轮的状态。遇到限制时端点在数秒内返回 `202 {"status": "queued"}`，限流解除后自动改名，期间请求会合并，只再改一次到最新状态，不重放过期状态。`CCDB_WAITING_THREAD_MARKER` 和 `CCDB_ERROR_THREAD_MARKER` 可更改 `❓` 和 `⚠️`（空值禁用）。
+与 `✅` 同一位置在轮次停止时指明轮到谁：**❓** 表示等你回答，有未答的 AskUserQuestion 或代理需要你决策而调用了 `POST /api/threads/{thread_id}/waiting`；**⚠️** 表示本轮出错。一次只显示一个结果标记（`✅` / `❓` / `👀` / `📋` / `⚠️`），始终位于 `⏰` 前，你下次回复即清除。并非由你发起的轮次（例如等待的结果）会[保留该标记，除非情况有变](../../turn-endings.md#turns-nobody-started)。每条消息都可能变化的状态（如运行中）仍用表情反应。Discord 每线程每十分钟仅允许改名两次，因此标题只放持续超过一轮的状态。遇到限制时端点在数秒内返回 `202 {"status": "queued"}`，限流解除后自动改名，期间请求会合并，只再改一次到最新状态，不重放过期状态。`CCDB_WAITING_THREAD_MARKER` 和 `CCDB_ERROR_THREAD_MARKER` 可更改 `❓` 和 `⚠️`（空值禁用）。
 
 按需要你做的事细分“轮到你”，频道列表也就成了待办清单：**❓** 回复即可（问题、选择、是否继续），**👀** 有交付物待审查（`POST /api/threads/{thread_id}/review`），**📋** 有只能由你在聊天外完成的任务，如界面手动操作、登录/MFA、审批、付款（`POST /api/threads/{thread_id}/action`）。代理在本轮结束时选一项，与 `✅` / `⚠️` 共用唯一的结果位置。`CCDB_REVIEW_THREAD_MARKER` 和 `CCDB_ACTION_THREAD_MARKER` 更改 `👀` 和 `📋`（空值禁用）。
 
@@ -406,6 +410,10 @@ ccdb attention-backfill --guild <id> --since 2026-09-01   # seed history (owner 
 
 要让列表在手机屏幕上占用更多空间，请打开 **🧪 Development preview → 📱 Compact phone header**。AI 用量、消息搜索和筛选会变成同一行页眉中的图标，快速记录框在点按之前只显示一行。该功能默认关闭，宽屏显示不变。见[手机紧凑页眉](../../console.md#compact-phone-header-development-preview)。
 
+要试用带有 Fluent 圆角、选中项更清晰的中性深色配色，请打开 **🧪 Development preview → Fluent 2 appearance**。布局保持不变。该功能默认关闭，打开后对服务器上的所有人生效。见 [Fluent 2 外观](../../console.md#fluent-2-appearance-development-preview)。
+
+要在日语和英语之间切换 Console，请使用菜单顶部名称旁的 **JA | EN** 开关。浏览器会记住你的选择。
+
 要在不新建线程的情况下提出简短问题，请打开 **🧪 Development preview → Ask AI**，然后按 **Alt+Q** 或 **Ask AI** 按钮。Claude、Codex、pi 或 agy 会在小窗口中回答。除非选择 **Continue in a thread**，否则不会保存任何内容。该功能默认关闭。见 [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview)。
 
 要在 Console 中编辑 `.drawio` 文件，请将 `CONSOLE_DRAWIO_ORIGIN` 设为你自行托管的 draw.io 编辑器，并打开 **🧪 Development preview → draw.io diagrams**。保存时会检查文件是否已被他人修改，你还可以让线程中的 AI 修改单个图形或整张图表。该功能默认关闭。见[在 Console 中编辑 draw.io 图表](../../drawio.md)。
@@ -442,7 +450,7 @@ Console 服务器会记住你选择的发布平台，以及每个平台的语言
 
 ![显示目标笔记的笔记查看器](../../images/guide/en/note-viewer.png)
 
-回复框旁的 📄 填入请求，要求把线程总结成单页 HTML 并附上，与 🌙 一样不会直接发送。屏幕宽度不超过 700px 时隐藏，为回复框留空间。`CCDB_HTML_BRIEF_TEMPLATE_FILE` 替换内置文本，其中的 `{{project}}` 会替换为线程的 Ebi Workspace 项目。
+回复框旁的 📄 填入请求，要求把线程总结成单页 HTML 并附上，与 🌙 一样不会直接发送。屏幕宽度不超过 700px 时，它与 📎、🌙 和 **Send** 以 2×2 排列在回复框右侧；只有当这类屏幕的高度也不超过 500px 时（例如横屏的小型手机）才会隐藏。`CCDB_HTML_BRIEF_TEMPLATE_FILE` 替换内置文本，其中的 `{{project}}` 会替换为线程的 Ebi Workspace 项目。
 
 父对话显示可折叠的 **Delegated work** 面板，展示子孙线程状态、最新代理报告和运行中、需关注、已完成的任务数。打开子线程查看，用 **Back to parent** 返回直接父线程或 **Main conversation** 返回根线程。常规请求和决策发给父线程。选择 **Reply directly to this child** 后才显示子线程回复入口。见[控制台指南](../../console.md#parent-conversations-and-delegated-work)。
 
@@ -466,7 +474,7 @@ CCDB_CONSOLE_PORT=8100                                     # off unless set; pas
 
 - **自动（升级重启）** — `AutoUpgradeCog` 会在包升级重启之前对所有活跃会话拍快照，并自动标记它们。
 - **自动（正常关闭）** — 每当 Bot 正常关闭（`systemctl stop`、`bot.close()`、SIGTERM 等）时，`ClaudeChatCog.save_running_turns()` 都会标记所有进行中的会话。
-- **自动（崩溃）** — 每个运行中的回合在运行期间也会被记录，因此因 SIGKILL 或内存不足而中断的回合会在下次启动时恢复。如果连续两次自动恢复后也都崩溃，或者中断时间超过 5 分钟，则不再恢复，而是告知该对话它已停止，回复即可继续。参见[运行时可靠性](../../runtime-reliability.md#turns-cut-off-by-a-crash)。
+- **自动（崩溃）** — 每个运行中的回合在运行期间也会被记录，因此因 SIGKILL 或内存不足而中断的回合会在下次启动时恢复。如果连续两次自动恢复后也都崩溃，或者中断时间超过 5 分钟，则不再恢复，而是告知该对话它已停止并标记 `⚠️`，回复即可继续。参见[运行时可靠性](../../runtime-reliability.md#turns-cut-off-by-a-crash)。
 - **手动** — 任何会话都可以直接调用 `POST /api/mark-resume`。
 
 恢复的回合可能会重复被中断的回合已经做过的事情，例如发帖或调用其他服务。恢复提示词会要求代理先报告当前进展。
@@ -563,7 +571,7 @@ config_dir = "/home/me/.claude-work"
 
 ### 匿名化对话 — 让名称留在你的电脑上
 
-用 Claude Code 处理客户资料时，你电脑上的中继会替换它在发往模型的所有内容中找到的名称，包括代理读取的文件、命令输出和工具参数。答复中会还原真实名称。默认关闭。
+用 Claude Code 或 Codex 处理客户资料时，你电脑上的中继会替换它在发往模型的所有内容中找到的名称，包括代理读取的文件、命令输出和工具参数。答复中会还原真实名称。默认关闭。
 
 ```bash
 ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
@@ -572,7 +580,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 然后在 Console 中将某个上下文或项目设为 **On**，或在单个对话中输入 `/anonymize on`（Discord、Teams 或 Console）。只输入 `/anonymize` 会显示状态和原因。无法运行时，不会发送任何内容。
 
-检测可能漏掉名称，因此请把你知道的名称加入[词典](../../anonymization.md#give-it-a-dictionary)。这些对话需要 `claude` 后端和 `host` 执行环境，且不能使用图片、PDF 文件、网页搜索或 MCP 服务器。指南：[docs/anonymize-contexts.md](../../anonymize-contexts.md) · 局限：[docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1)。
+检测可能漏掉名称，因此请把你知道的名称加入[词典](../../anonymization.md#give-it-a-dictionary)。这些对话需要 `claude` 后端，或使用 [ChatGPT 登录](../../anonymization.md#codex)的 `codex` 后端，并需要 `host` 执行环境，且不能使用图片、PDF 文件、网页搜索或 MCP 服务器。指南：[docs/anonymize-contexts.md](../../anonymize-contexts.md) · 局限：[docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1)。
 
 ---
 

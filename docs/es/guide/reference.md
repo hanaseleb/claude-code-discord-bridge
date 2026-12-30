@@ -63,12 +63,15 @@
 - **Canal de coordinación** — La variable de entorno `COORDINATION_CHANNEL_ID` sirve como alternativa predeterminada para el canal AI Lounge (sin eventos separados de ciclo de vida en el bot)
 
 ### Tareas programadas
-- **SchedulerCog** — Ejecutor de tareas periódicas con SQLite y bucle principal de 30 segundos
-- **Registro autónomo** — Claude registra tareas mediante `POST /api/tasks` durante una sesión de chat
+- **SchedulerCog** — Ejecutor de tareas con SQLite y bucle principal de 30 segundos
+- **Registro autónomo** — Pide una programación en una conversación y el agente la registra mediante `POST /api/tasks`
+- **Días y fechas** — Ejecuta a intervalos, en los `weekdays` elegidos o una sola vez en `run_at`; un trabajo puntual se da por consumido al empezar y no se repite tras un fallo
+- **Resultados por ejecución** — `GET /api/tasks/{id}/runs` enumera cómo terminaron las últimas ejecuciones, con sus conversaciones (consulta [Programaciones](../../schedules.md))
 - **Sin cambios de código** — Añade, elimina o modifica tareas durante la ejecución
 - **Activar/desactivar** — Pausa tareas sin borrarlas (`PATCH /api/tasks/{id}`)
 - **Backend y modelo por tarea** — Fija un backend y opcionalmente un modelo mediante `backend` / `model`. Las tareas sin asignación fija siguen los valores activos de `/backend` y `/model`
 - **Esperas** — `POST /api/waits` permite finalizar el turno mientras se ejecuta la CI. ccdb repite la comprobación y reanuda el hilo al terminar (persiste tras reinicios, consulta `docs/waits.md`)
+- **Un siguiente paso tras cada turno** — Un turno que termina sin tarjeta, sin candidato a finalización y sin nada que reanude el hilo recibe un único seguimiento automático y, si no basta, te llega una tarjeta (consulta [Cómo termina un turno](../../turn-endings.md))
 
 ### Automatización de CI/CD
 - **Disparadores webhook** — Activa tareas de Claude Code desde GitHub Actions o cualquier sistema de CI/CD
@@ -134,7 +137,7 @@
 - **Backend pi** (opcional) — `/backend pi` ejecuta la CLI de [pi](https://github.com/earendil-works/pi), que unifica Anthropic, OpenAI, Google, GitHub Copilot y servidores locales compatibles con OpenAI en un solo agente. pi carece de aislamiento y ciclo de aprobación en modos no interactivos. ccdb rechaza el turno hasta configurar `CCDB_PI_ALLOW_UNSANDBOXED=1` en el entorno de despliegue (nunca por hilo porque cualquier usuario de Discord podría concedérselo) y rechaza ajustes, habilidades y extensiones `.pi/` locales del proyecto salvo que `CCDB_PI_APPROVE_PROJECT=1`. Consulta [docs/pi-backend.md](../../pi-backend.md)
 - **`/ask` — escalado explícito** (opcional) — Envía una pregunta autónoma anonimizada a un modelo externo potente sin contexto de proyecto, archivos ni herramientas y restaura los nombres reales en la respuesta. Las herramientas se limitan mediante una lista de *permitidas* vacía (`--tools ""`) para evitar reescribir una lista de prohibidas con cada herramienta nueva de la CLI. Se verifica el aislamiento antes de cada inicio. Un evaluador local comprueba primero si la sustitución ocultó el tema de la pregunta (pedir «ventajas e inconvenientes de `org-002`» es perfectamente anónimo e imposible de responder) y en tal caso retiene la consulta (`force: true` lo anula). Consulta [docs/escalation.md](../../escalation.md)
 - **Pasarela de anonimización** (opcional) — Sustituye términos que identifican a la organización por alias estables antes de que la instrucción llegue a Claude o Codex y los restaura en la respuesta. Un modelo local busca omisiones y por defecto bloquea el envío si encuentra alguna. Con `CCDB_ANONYMIZE_POLICY=adopt` se crea en la tabla de correspondencias un alias para el término señalado y se envía, evitando que un nombre de cliente nuevo detenga el comando hasta que alguien edite las reglas a mano. Desactivada hasta que escribas un archivo de reglas. Consulta [docs/anonymization.md](../../anonymization.md)
-- **Conversaciones anonimizadas** (opcional) — Un relay local sustituye los nombres en todo lo que envía Claude Code, incluidos los archivos, la salida de los comandos y los argumentos de las herramientas, y los restaura en la respuesta. Los nombres se detectan en la CPU tras ejecutar `ccdb anonymize install`; lo que no se puede proteger se rechaza. Actívalo por contexto o proyecto en la Console, o para una sola conversación con `/anonymize on`. Consulta [docs/anonymize-contexts.md](../../anonymize-contexts.md) y [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation)
+- **Conversaciones anonimizadas** (opcional) — Un relay local sustituye los nombres en todo lo que Claude Code, o Codex con su [inicio de sesión de ChatGPT](../../anonymization.md#codex), envía al modelo, incluidos los archivos, la salida de los comandos y los argumentos de las herramientas, y los restaura en la respuesta. Los nombres se detectan en la CPU tras ejecutar `ccdb anonymize install`; lo que no se puede proteger se rechaza. Actívalo por contexto o proyecto en la Console, o para una sola conversación con `/anonymize on`. Consulta [docs/anonymize-contexts.md](../../anonymize-contexts.md) y [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation)
 
 ---
 

@@ -18,11 +18,13 @@ Abra múltiplas threads simultaneamente. Cada uma é uma sessão de IA independe
 
 ### Tarefas Agendadas (SchedulerCog)
 
-Registre tarefas periódicas do Claude Code a partir de uma conversa do Discord ou via REST API — sem alterações de código, sem redeploys. As tarefas são armazenadas em SQLite e executadas em um agendamento configurável. O Claude pode auto-registrar tarefas durante uma sessão usando `POST /api/tasks`.
+Peça um trabalho recorrente ou único em uma conversa ("todo dia útil às 9h, resuma as novas issues") ou registre-o via REST API — sem alterações de código, sem redeploys. O agente é instruído sobre como registrá-lo com `POST /api/tasks` e informa quando será a próxima execução. As tarefas são armazenadas em SQLite.
+
+Cada execução guarda um resultado: o status, a conversa e, se falhou, o motivo. Consulte-os com `GET /api/tasks/{id}/runs`. Um trabalho único é considerado consumido quando começa, então uma execução que falhou ou foi interrompida não se repete por acidente. Veja [Agendamentos](../../schedules.md).
 
 ```
 /skill name:goodmorning         → runs immediately
-Claude calls POST /api/tasks    → registers a periodic task
+Claude calls POST /api/tasks    → registers a recurring or one-time task
 SchedulerCog (30s master loop)  → fires due tasks automatically
 ```
 
@@ -181,7 +183,7 @@ curl -X POST "$CCDB_API_URL/api/spawn" \
 # Returns immediately with the thread ID; Claude runs in the background
 ```
 
-**Início adiado (`auto_start=false`)** — Abra uma conversa e poste uma mensagem inicial sem iniciar o agente. O agente começa quando um usuário responde. No Discord, no Console e no Teams, ele recebe primeiro a resposta e depois a mensagem inicial, marcada como contexto, e não como instruções. São incluídos até 80.000 caracteres da mensagem inicial; se ela for mais longa, será cortada, e o agente será avisado disso. No Discord, uma mensagem inicial maior que o limite por mensagem é postada em várias mensagens, e até 40 mensagens anteriores à primeira resposta humana são lidas de volta. Veja em [Teams](../../teams.md) como o relay guarda a postagem nesse caso.
+**Início adiado (`auto_start=false`)** — Abra uma conversa e poste uma mensagem inicial sem iniciar o agente. O agente começa quando um usuário responde. No Discord, no Console e no Teams, ele recebe primeiro a resposta e depois a mensagem inicial, marcada como contexto, e não como instruções. São incluídos até 80.000 caracteres da mensagem inicial; se ela for mais longa, será cortada, e o agente será avisado disso. No Discord, uma mensagem inicial maior que o limite por mensagem é postada em várias mensagens, e até 40 mensagens anteriores à primeira resposta humana são lidas de volta. Veja em [Teams](../../teams.md) como o relay guarda a postagem nesse caso. Até alguém responder, a conversa fica marcada com `❓` e traz um cartão que pergunta se o trabalho deve começar.
 
 ```bash
 # Post a notification; the agent starts when the user replies
@@ -252,9 +254,11 @@ Quando o trabalho de uma thread parece terminado, o agente diz ao usuário que a
 
 Opcionalmente, uma candidata com evidências (entregas, verificação, escopo) pode ser encerrada automaticamente quando ccdb confirmar que não restam esperas, decisões pendentes ou threads filhas inacabadas — nunca pelo simples passar do tempo nem em casos de envio, publicação ou pagamento. Se o Workspace usa Git, a [verificação do Vault](../../vault-guard.md) também pode manter uma candidata em aberto. Se um turno deixar notas novas sem salvar ou sem entregar, o mesmo agente recebe uma única continuação automática para terminar de salvá-las. A conversa não mostra alertas do Git, e a candidata permanece aberta até as notas serem integradas. A conclusão automática vem desativada por padrão. Consulte [Auto-compleção baseada em evidências](../../auto-complete.md).
 
+Nenhum turno deixa uma thread sem um próximo passo. Se um deles terminar sem cartão, sem candidato a conclusão e sem nada que retome a thread, o relay pergunta uma vez ao agente o que vem a seguir e, se isso não resolver, envia um cartão a você. Ele nunca conclui a thread por conta própria. Vem ativado por padrão; `CCDB_SETTLE_TURNS=0` desativa. Veja [Como um turno termina](../../turn-endings.md).
+
 Uma thread que uma tarefa agendada será postada mais tarde — um acompanhamento registrado com `thread_id`, ou um `ScheduleWakeup` — carrega **⏰** na frente de seu título enquanto a tarefa estiver esperando, então uma thread que será retomado por conta própria não parece mais abandonado. O agendador reconcilia o marcador da tabela de tarefas a cada carrapato: ele desaparece quando um disparo único ou a tarefa é desativada ou excluída, fica atrás de `✅` quando ambos se aplicam e sobrevive a um retítulo automático. As threads com uma espera ativa (`POST /api/waits`) carregam o mesmo **⏰** até que a espera termine ou seja cancelada. `CCDB_SCHEDULED_THREAD_MARKER` muda `⏰` (vazio desativa-lo).
 
-O mesmo slot que `✅` diz a você de quem é o movimento quando um turno termina: **❓** A thread está esperando por você — A AskUserQuestion está aberta, ou o agente chamado `POST /api/threads/{thread_id}/waiting` porque precisa de sua decisão — e **⚠️** A vez terminou em erro. Apenas um marcador de resultado (`✅` / `❓` / `👀` / `📋` / `⚠️`) mostra de cada vez, sempre na frente do `⏰`, e sua próxima resposta o limpa. Estados que mudam em cada mensagem (como "correr") permanecem nas reações emoji: Discord permite uma thread dois renomeia a cada dez minutos, de modo que o título só carrega estados que duram mais de uma vez. Quando uma marca atinge esse limite, o ponto final responde dentro de alguns segundos com `202 {"status": "queued"}` e o renomeamento cai por conta própria uma vez que o limite passa; marcas solicitadas se juntam, então a thread é renomeado mais uma vez para o estado mais recente, em vez de repetir os obsoletos. `CCDB_WAITING_THREAD_MARKER` e `CCDB_ERROR_THREAD_MARKER` mudam `❓` e `⚠️` (vazio os desativa).
+O mesmo slot que `✅` diz a você de quem é o movimento quando um turno termina: **❓** A thread está esperando por você — A AskUserQuestion está aberta, ou o agente chamado `POST /api/threads/{thread_id}/waiting` porque precisa de sua decisão — e **⚠️** A vez terminou em erro. Apenas um marcador de resultado (`✅` / `❓` / `👀` / `📋` / `⚠️`) mostra de cada vez, sempre na frente do `⏰`, e sua próxima resposta o limpa. Os turnos que você não iniciou, como o resultado de uma espera, [mantêm o marcador, a menos que algo tenha mudado](../../turn-endings.md#turns-nobody-started). Estados que mudam em cada mensagem (como "correr") permanecem nas reações emoji: Discord permite uma thread dois renomeia a cada dez minutos, de modo que o título só carrega estados que duram mais de uma vez. Quando uma marca atinge esse limite, o ponto final responde dentro de alguns segundos com `202 {"status": "queued"}` e o renomeamento cai por conta própria uma vez que o limite passa; marcas solicitadas se juntam, então a thread é renomeado mais uma vez para o estado mais recente, em vez de repetir os obsoletos. `CCDB_WAITING_THREAD_MARKER` e `CCDB_ERROR_THREAD_MARKER` mudam `❓` e `⚠️` (vazio os desativa).
 
 "Your move" é dividido pelo que se espera de você, então a lista de canais funciona como uma lista de tarefas: **❓** uma resposta é suficiente (uma pergunta, uma escolha, um ir/não ir), **👀** uma entrega está esperando por você olhar (`POST /api/threads/{thread_id}/review`), e **📋** Há uma tarefa que só você pode fazer fora do chat — uma etapa manual em uma interface de usuário, login/MFA, uma aprovação, um pagamento (`POST /api/threads/{thread_id}/action`). O agente escolhe um quando sua vez termina; todos eles compartilham o slot de resultado único com `✅` / `⚠️`. `CCDB_REVIEW_THREAD_MARKER` e `CCDB_ACTION_THREAD_MARKER` mudam `👀` e `📋` (vazio os desativa).
 
@@ -406,6 +410,10 @@ Para ver uma lista de trabalho em colunas por status, seção, projeto ou objeti
 
 Para dar à lista mais espaço na tela do celular, ative **🧪 Development preview → 📱 Compact phone header**. O uso de IA, a pesquisa de mensagens e o filtro viram ícones em uma única linha do cabeçalho, e a caixa de captura rápida mostra apenas uma linha até ser tocada. O recurso vem desativado por padrão, e as telas largas não mudam. Veja [Cabeçalho compacto para celular](../../console.md#compact-phone-header-development-preview).
 
+Para experimentar uma paleta escura neutra com cantos Fluent e seleção mais visível, ative **🧪 Development preview → Fluent 2 appearance**. O layout continua o mesmo. O recurso vem desativado por padrão e se aplica a todos no servidor. Veja [Aparência Fluent 2](../../console.md#fluent-2-appearance-development-preview).
+
+Para alternar o Console entre japonês e inglês, use o seletor **JA | EN** ao lado do nome, no topo do menu. O navegador lembra a escolha.
+
 Para fazer uma pergunta curta sem iniciar uma thread, ative **🧪 Development preview → Ask AI** e pressione **Alt+Q** ou o botão **Ask AI**. Claude, Codex, pi ou agy responde em uma janela pequena. Nada é armazenado, a menos que você escolha **Continue in a thread**. O recurso vem desativado por padrão. Veja [Ask AI](../../console.md#ask-ai-a-short-question-without-a-thread-development-preview).
 
 Para editar arquivos `.drawio` no Console, defina `CONSOLE_DRAWIO_ORIGIN` com um editor draw.io hospedado por você e ative **🧪 Development preview → draw.io diagrams**. Ao salvar, o Console verifica se ninguém mais alterou o arquivo, e você pode pedir à IA da thread que altere uma única forma ou o diagrama inteiro. O recurso vem desativado por padrão. Veja [Editar diagramas do draw.io no Console](../../drawio.md).
@@ -442,7 +450,7 @@ Com um Workspace configurado, `#note/<vault path>` ou **📝 Find a note** abre 
 
 ![O visualizador de notas mostrando uma nota de metas](../../images/guide/en/note-viewer.png)
 
-O botão 📄 ao lado da caixa de resposta insere um pedido para resumir a thread em uma página HTML e anexá-la. Assim como 🌙, não envia nada. Não é mostrado em telas com 700px de largura ou menos, onde a caixa de resposta precisa da largura. `CCDB_HTML_BRIEF_TEMPLATE_FILE` substitui o texto embutido, e `{{project}}` nele se torna o projeto de espaço de trabalho Ebi da thread.
+O botão 📄 ao lado da caixa de resposta insere um pedido para resumir a thread em uma página HTML e anexá-la. Assim como 🌙, não envia nada. Em telas com 700px de largura ou menos, ele fica com 📎, 🌙 e **Send** em um bloco 2×2 à direita da caixa; só é ocultado quando uma tela assim também tem 500px de altura ou menos, como um celular pequeno na horizontal. `CCDB_HTML_BRIEF_TEMPLATE_FILE` substitui o texto embutido, e `{{project}}` nele se torna o projeto de espaço de trabalho Ebi da thread.
 
 As conversas principais mostram um painel recolhível **Delegated work** com o estado das threads filhas e netas, os relatórios mais recentes dos agentes e a contagem de tarefas em execução, que precisam de atenção e concluídas. Abra uma thread filha para inspecioná-la, use **Back to parent** para ir à thread pai imediata ou **Main conversation** para ir à raiz, e envie pedidos e decisões normais à thread pai. As respostas das threads filhas ficam ocultas até você escolher **Reply directly to this child**. Veja o [guia do console](../../console.md#parent-conversations-and-delegated-work).
 
@@ -466,7 +474,7 @@ Se o bot reiniciar no meio de uma sessão, as sessões interrompidas em threads 
 
 - **Automático (reinício por atualização)** — `AutoUpgradeCog` captura um snapshot de todas as sessões ativas logo antes de um reinício por atualização de pacote e as marca automaticamente.
 - **Automático (desligamento limpo)** — `ClaudeChatCog.save_running_turns()` marca todas as sessões em execução sempre que o bot é desligado de forma limpa (`systemctl stop`, `bot.close()`, SIGTERM, etc.).
-- **Automático (falha)** — cada turno em execução também fica registrado enquanto roda, então um turno interrompido por SIGKILL ou por falta de memória é retomado na próxima inicialização. Após duas retomadas automáticas seguidas que também terminem em falha, ou uma indisponibilidade de mais de 5 minutos, a conversa é avisada de que parou em vez de ser retomada, e uma resposta a continua. Veja [Confiabilidade em execução](../../runtime-reliability.md#turns-cut-off-by-a-crash).
+- **Automático (falha)** — cada turno em execução também fica registrado enquanto roda, então um turno interrompido por SIGKILL ou por falta de memória é retomado na próxima inicialização. Após duas retomadas automáticas seguidas que também terminem em falha, ou uma indisponibilidade de mais de 5 minutos, a conversa é avisada de que parou e marcada com `⚠️` em vez de ser retomada, e uma resposta a continua. Veja [Confiabilidade em execução](../../runtime-reliability.md#turns-cut-off-by-a-crash).
 - **Manual** — Qualquer sessão pode chamar `POST /api/mark-resume` diretamente.
 
 Um turno retomado pode repetir algo que o interrompido já fez, como uma publicação ou uma chamada a outro serviço. O prompt de retomada pede que o agente primeiro relate em que ponto as coisas estão.
@@ -563,7 +571,7 @@ O operador define o padrão e uma lista de permissões no ambiente (`CCDB_EXECUT
 
 ### Conversas anonimizadas — Mantenha os nomes no seu computador
 
-Trabalhe nos documentos de um cliente com o Claude Code enquanto um relay no seu computador substitui os nomes que encontra em tudo o que vai para o modelo, incluindo os arquivos que o agente lê, a saída dos comandos e os argumentos das ferramentas. Os nomes reais são restaurados na resposta. Vem desativado por padrão.
+Trabalhe nos documentos de um cliente com o Claude Code ou o Codex enquanto um relay no seu computador substitui os nomes que encontra em tudo o que vai para o modelo, incluindo os arquivos que o agente lê, a saída dos comandos e os argumentos das ferramentas. Os nomes reais são restaurados na resposta. Vem desativado por padrão.
 
 ```bash
 ccdb anonymize install   # once: the detector, about 3 GB, runs on the CPU
@@ -572,7 +580,7 @@ ccdb anonymize status    # can it run here, and if not, why
 
 Depois, defina um contexto ou projeto como **On** no Console ou digite `/anonymize on` em uma conversa (Discord, Teams ou Console). `/anonymize` sozinho mostra o estado e o motivo. Quando não é possível executar a anonimização, nada é enviado.
 
-A detecção pode deixar passar nomes, então adicione os que você conhece ao [dicionário](../../anonymization.md#give-it-a-dictionary). Essas conversas exigem o backend `claude` e o ambiente de execução `host`, e não têm imagens, arquivos PDF, busca na web nem servidores MCP. Guia: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · limites: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
+A detecção pode deixar passar nomes, então adicione os que você conhece ao [dicionário](../../anonymization.md#give-it-a-dictionary). Essas conversas exigem o backend `claude`, ou o `codex` com o [login do ChatGPT](../../anonymization.md#codex), e o ambiente de execução `host`, e não têm imagens, arquivos PDF, busca na web nem servidores MCP. Guia: [docs/anonymize-contexts.md](../../anonymize-contexts.md) · limites: [docs/anonymization.md](../../anonymization.md#what-it-does-not-protect-1).
 
 ---
 

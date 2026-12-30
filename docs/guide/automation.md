@@ -109,7 +109,8 @@ holding this job open in a polling loop. See the measurement and trade-offs in
 
 ## Scheduled Tasks
 
-Register periodic Claude Code tasks at runtime — no code changes, no redeploys.
+Register periodic Claude Code tasks at runtime — no code changes, no redeploys. For days of the
+week, one-time work and run results, see [Schedules](../schedules.md).
 
 From within a Discord session, Claude can register a task:
 
@@ -117,7 +118,7 @@ From within a Discord session, Claude can register a task:
 # Claude calls this inside a session:
 curl -X POST "$CCDB_API_URL/api/tasks" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
+  -d '{"name": "outdated-deps", "prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
 ```
 
 Or register from your own scripts:
@@ -126,7 +127,7 @@ Or register from your own scripts:
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Weekly security scan", "interval_seconds": 604800}'
+  -d '{"name": "security-scan", "prompt": "Weekly security scan", "interval_seconds": 604800}'
 ```
 
 The 30-second master loop picks up due tasks and spawns Claude Code sessions automatically.
@@ -166,8 +167,13 @@ curl -X POST http://localhost:8080/api/tasks \
 Send `"anonymize": true` when you register a task, and its conversations are
 [anonymized](../anonymize-contexts.md). It must be a boolean; anything else is a `400`.
 Leaving it out does not turn anonymization off where a context or the default turns it on.
-`PATCH` does not change it: delete the task and register it again. Only the `claude` backend
-can run anonymized; on any other one the run is refused.
+`PATCH` ignores `anonymize`: to change it, delete the task and register it again. Only the
+`claude` and `codex` backends can run anonymized; on any other one the run is refused. Codex needs
+its [ChatGPT sign-in](../anonymization.md#codex).
+
+A task also becomes anonymized when `from_thread` or `thread_id` names an anonymized
+conversation at registration, even with `"anonymize": false`. `from_thread` does the same when
+you change a task with `PATCH`.
 
 ## Auto-Upgrade
 
@@ -192,7 +198,7 @@ await bot.add_cog(AutoUpgradeCog(bot, config))
 
 When `slash_command_enabled=True`, any authorised user can run `/upgrade` directly in Discord to trigger the same upgrade pipeline — no webhook required. The command works from both text channels and threads (running it inside a thread creates the upgrade thread in the parent channel). It respects `upgrade_approval` and `restart_approval` gates, creates a progress thread, and gracefully handles concurrent runs (replies ephemerally if an upgrade is already in progress).
 
-The upgrade thread's title carries the same outcome marker as agent threads: 📋 while it waits for an approval, ✅ once the restart starts (or the upgrade completes without one), ⚠️ when a step fails. A prompt left behind because the bot restarted before anyone approved it is closed as ✅ — the next release opens a new thread. So the Console lists only the upgrade that actually waits for you.
+The upgrade thread's title carries the same outcome marker as agent threads: 📋 while it waits for an approval, ✅ once the restart starts (or the upgrade completes without one), ⚠️ when a step fails. An upgrade that only reserved a restart stays open and becomes ✅ after that restart. Upgrade conversations in the Console carry the same markers. A prompt left behind because the bot restarted before anyone approved it is closed as ✅ — the next release opens a new thread. So the Console lists only the upgrade that actually waits for you.
 
 Before restarting, `AutoUpgradeCog`:
 
@@ -231,11 +237,12 @@ uv sync --extra api
 | POST | `/api/schedule` | Schedule a notification |
 | GET | `/api/scheduled` | List pending notifications |
 | DELETE | `/api/scheduled/{id}` | Cancel a notification |
-| POST | `/api/tasks` | Register a scheduled Claude Code task; `anonymize: true` [anonymizes its conversations](#anonymizing-a-task) |
+| POST | `/api/tasks` | Register a scheduled Claude Code task, recurring, on some `weekdays` or once with `run_at` ([fields](../schedules.md#register-through-the-api)); `anonymize: true` [anonymizes its conversations](#anonymizing-a-task) |
 | GET | `/api/tasks` | List registered tasks |
+| GET | `/api/tasks/{id}/runs` | List the task's latest 20 runs, newest first, with [status](../schedules.md#results), conversation and error |
 | DELETE | `/api/tasks/{id}` | Remove a task |
 | PATCH | `/api/tasks/{id}` | Update a task (enable/disable, change schedule, pin backend/model) |
-| POST | `/api/spawn` | Create a new Discord thread and start a Claude Code session (non-blocking); pass `auto_start: false` to defer the agent until the first user reply, which reaches it [with the opening post as background](features.md#programmatic-session-creation), `user_id` to add the requester to the thread, or `ai` (`{backend, model, effort, connection}`) to pin the thread's AI for all its turns (see [backends](../backends.md#choosing-the-ai-per-spawn)). 409 when `parent_thread_id` is a [goal session](../goals.md#take-time-with-your-goals), which starts no other work |
+| POST | `/api/spawn` | Create a new Discord thread and start a Claude Code session (non-blocking); pass `auto_start: false` to defer the agent until the first user reply, which reaches it [with the opening post as background](features.md#programmatic-session-creation) (a card asks whether to start), `user_id` to add the requester to the thread, or `ai` (`{backend, model, effort, connection}`) to pin the thread's AI for all its turns (see [backends](../backends.md#choosing-the-ai-per-spawn)). 409 when `parent_thread_id` is a [goal session](../goals.md#take-time-with-your-goals), which starts no other work |
 | POST | `/api/ingest` | Authenticated external spawn (browser extension / webhook) with base64 attachments; returns a `result_id` when result retrieval is configured |
 | GET | `/api/ingest/{result_id}` | Poll the spawned session's final reply (`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | Read the running summary + `marker` for a long ingest thread by `key` (ingest-token gated) so the client can export only the diff |
@@ -254,7 +261,7 @@ uv sync --extra api
 | GET | `/api/slots` | Session slot queue: `max_slots`, threads holding a slot (`running`) and the queue in start order (`waiting`) |
 | GET | `/api/restart` | Reserved restart state: `reserved`, `phase` (`idle` / `draining` / `restarting`), running and waiting counts, `last_error` |
 | POST | `/api/restart` | Reserve a restart: hold the queue, restart once nothing runs, then replay everything queued (202; 200 if already reserved) |
-| DELETE | `/api/restart` | Cancel the reservation; the queue resumes (404 none, 409 already restarting) |
+| DELETE | `/api/restart` | Cancel the reservation; the queue resumes, and a conversation that was to continue after the restart gets a card if nothing else moves it on (404 none, 409 already restarting) |
 | POST | `/api/slots/{thread_id}/{action}` | Steer the queue — `prioritize` / `defer` a waiting thread, `pause` a running one (404 wrong state, 409 conflict such as `nothing_waiting`, 503 no limit configured) |
 | GET | `/api/search` | Find a past thread by keyword — `LIKE` over summary and working dir; add `body=1` to also grep local Claude transcripts (each hit then carries a `snippet` and `source`); returns each hit with a Discord `deep_link` (`q` required, optional `origin`, `limit` max 50) |
 | GET | `/api/threads/{thread_id}/messages` | Read another thread's conversation, oldest first (`limit`) |
@@ -311,7 +318,7 @@ curl -X POST http://localhost:8080/api/notify \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Daily standup summary", "interval_seconds": 86400}'
+  -d '{"name": "daily-standup", "prompt": "Daily standup summary", "interval_seconds": 86400}'
 ```
 
 ---

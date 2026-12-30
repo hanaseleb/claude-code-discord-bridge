@@ -102,7 +102,7 @@ jobs:
 
 ## 定时任务
 
-在运行时注册周期性 Claude Code 任务，无需改代码或重新部署。
+在运行时注册周期性 Claude Code 任务，无需改代码或重新部署。关于按星期运行、一次性工作和运行结果，请参见[计划](../../schedules.md)。
 
 在 Discord 会话中，Claude 可注册任务：
 
@@ -110,7 +110,7 @@ jobs:
 # Claude calls this inside a session:
 curl -X POST "$CCDB_API_URL/api/tasks" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
+  -d '{"name": "outdated-deps", "prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
 ```
 
 或从自己的脚本注册：
@@ -119,7 +119,7 @@ curl -X POST "$CCDB_API_URL/api/tasks" \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Weekly security scan", "interval_seconds": 604800}'
+  -d '{"name": "security-scan", "prompt": "Weekly security scan", "interval_seconds": 604800}'
 ```
 
 每 30 秒运行一次的主循环拾取到期任务，自动启动 Claude Code 会话。
@@ -146,7 +146,9 @@ curl -X POST http://localhost:8080/api/tasks \
 
 ### 将任务匿名化
 
-注册任务时发送 `"anonymize": true`，其对话就会被[匿名化](../../anonymize-contexts.md)。该值必须是布尔值，其他值一律返回 `400`。如果上下文或默认设置已开启匿名化，省略该字段并不会将其关闭。`PATCH` 不会更改它：请删除任务后重新注册。只有 `claude` 后端可以匿名运行；在其他后端上，运行会被拒绝。
+注册任务时发送 `"anonymize": true`，其对话就会被[匿名化](../../anonymize-contexts.md)。该值必须是布尔值，其他值一律返回 `400`。如果上下文或默认设置已开启匿名化，省略该字段并不会将其关闭。`PATCH` 会忽略 `anonymize`：如需更改，请删除任务后重新注册。只有 `claude` 和 `codex` 后端可以匿名运行；在其他后端上，运行会被拒绝。Codex 需要使用其 [ChatGPT 登录](../../anonymization.md#codex)。
+
+如果注册时 `from_thread` 或 `thread_id` 指向已匿名化的对话，即使发送了 `"anonymize": false`，任务也会被匿名化。用 `PATCH` 更改任务时，`from_thread` 的作用相同。
 
 ## 自动升级
 
@@ -171,7 +173,7 @@ await bot.add_cog(AutoUpgradeCog(bot, config))
 
 当 `slash_command_enabled=True` 时，任何授权用户都可以直接在 Discord 中运行 `/upgrade` 来触发同样的升级流水线——无需 webhook。该命令在文本频道和线程中都能工作（在线程内运行会在父频道中创建升级线程）。它遵守 `upgrade_approval` 和 `restart_approval` 关卡，创建一个进度线程，并优雅地处理并发运行（若升级已在进行中，则以临时消息回复）。
 
-升级线程标题与代理线程使用同样的结果标记：📋 等待批准，✅ 开始重启（或无需重启即完成升级），⚠️ 某步失败。若批准前机器人就已重启，遗留提示会以 ✅ 关闭，下次发布再开新线程。这样控制台只列出真正等你处理的升级。
+升级线程标题与代理线程使用同样的结果标记：📋 等待批准，✅ 开始重启（或无需重启即完成升级），⚠️ 某步失败。仅预约了重启的升级会保持开启，在该次重启后变为 ✅。控制台中的升级对话也带有同样的标记。若批准前机器人就已重启，遗留提示会以 ✅ 关闭，下次发布再开新线程。这样控制台只列出真正等你处理的升级。
 
 重启前，`AutoUpgradeCog`：
 
@@ -210,11 +212,12 @@ uv sync --extra api
 | POST | `/api/schedule` | 安排一条通知 |
 | GET | `/api/scheduled` | 列出待处理通知 |
 | DELETE | `/api/scheduled/{id}` | 取消一条通知 |
-| POST | `/api/tasks` | 注册一个定时 Claude Code 任务；`anonymize: true` 会[将其对话匿名化](#将任务匿名化) |
+| POST | `/api/tasks` | 注册一个定时 Claude Code 任务，可重复运行、在某些 `weekdays` 运行，或用 `run_at` 运行一次（[字段](../../schedules.md#register-through-the-api)）；`anonymize: true` 会[将其对话匿名化](#将任务匿名化) |
 | GET | `/api/tasks` | 列出已注册任务 |
+| GET | `/api/tasks/{id}/runs` | 列出该任务最近 20 次运行，最新的在前，包含[状态](../../schedules.md#results)、对话和错误 |
 | DELETE | `/api/tasks/{id}` | 删除一个任务 |
-| PATCH | `/api/tasks/{id}` | 更新一个任务（启用/禁用，更改计划） |
-| POST | `/api/spawn` | 创建 Discord 新线程并启动 Claude Code 会话（非阻塞）。传 `auto_start: false` 可将代理推迟到用户首次回复时启动，该回复会[附带开场帖子作为背景](features.md#程序化会话创建)送达代理；`user_id` 将请求者加入线程，`ai`（`{backend, model, effort, connection}`）为该线程全部轮次指定 AI（见[后端](../../backends.md#choosing-the-ai-per-spawn)）。当 `parent_thread_id` 是不启动其他工作的[目标会话](../goals.md#花时间审视自己的目标)时返回 409 |
+| PATCH | `/api/tasks/{id}` | 更新一个任务（启用/禁用，更改计划，固定后端/模型） |
+| POST | `/api/spawn` | 创建 Discord 新线程并启动 Claude Code 会话（非阻塞）。传 `auto_start: false` 可将代理推迟到用户首次回复时启动，该回复会[附带开场帖子作为背景](features.md#程序化会话创建)送达代理（会有卡片询问是否开始）；`user_id` 将请求者加入线程，`ai`（`{backend, model, effort, connection}`）为该线程全部轮次指定 AI（见[后端](../../backends.md#choosing-the-ai-per-spawn)）。当 `parent_thread_id` 是不启动其他工作的[目标会话](../goals.md#花时间审视自己的目标)时返回 409 |
 | POST | `/api/ingest` | 认证的外部派生（浏览器扩展 / webhook），支持 base64 附件；配置结果检索时返回 `result_id` |
 | GET | `/api/ingest/{result_id}` | 轮询派生会话的最终回复（`status`/`result`/`error`/`thread_id`） |
 | GET | `/api/ingest/summary` | 读取长摄取线程的滚动摘要和 `marker`，按 `key` 查询（需摄取令牌），客户端只需导出差异 |
@@ -233,7 +236,7 @@ uv sync --extra api
 | GET | `/api/slots` | 会话槽位队列：`max_slots`、占用槽位的线程（`running`）及按启动顺序排列的队列（`waiting`） |
 | GET | `/api/restart` | 预约重启状态：`reserved`、`phase`（`idle` / `draining` / `restarting`）、运行数和等待数、`last_error` |
 | POST | `/api/restart` | 预约重启：冻结队列，运行数归零后重启，再重放所有排队项（202，已预约则 200） |
-| DELETE | `/api/restart` | 取消预约，恢复队列（无预约 404，已在重启 409） |
+| DELETE | `/api/restart` | 取消预约，恢复队列；原定重启后继续的对话，若没有其他事项推动其继续，会收到一张卡片（无预约 404，已在重启 409） |
 | POST | `/api/slots/{thread_id}/{action}` | 管理队列：等待线程可 `prioritize` / `defer`，运行线程可 `pause`（状态错误 404，`nothing_waiting` 等冲突 409，未配置上限 503） |
 | GET | `/api/search` | 按关键词查历史线程，对摘要和工作目录用 `LIKE`，加 `body=1` 还会搜索本地 Claude 记录（此时每项带 `snippet` 和 `source`）。每项返回 Discord `deep_link`（必填 `q`，可选 `origin`，`limit` 最大 50） |
 | GET | `/api/threads/{thread_id}/messages` | 读取另一个线程的对话，最早在前（`limit`） |
@@ -290,7 +293,7 @@ curl -X POST http://localhost:8080/api/notify \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Daily standup summary", "interval_seconds": 86400}'
+  -d '{"name": "daily-standup", "prompt": "Daily standup summary", "interval_seconds": 86400}'
 ```
 
 ---

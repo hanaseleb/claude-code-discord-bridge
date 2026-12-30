@@ -140,7 +140,7 @@ window.ConsoleSecretary = (() => {
   function nav() {
     const count = summary ? summary.decide.length + (summary.decide_more || 0) + summary.review.length : 0;
     return h("button", { class: state.view === VIEW ? "active" : "", "aria-current": state.view === VIEW ? "page" : null,
-      onclick: () => setView(VIEW) }, h("span", { text: S().title }),
+      onclick: () => setView(VIEW) }, h("span", { iconText: S().title }),
       h("span", { class: "count" + (count ? " hot" : ""), text: count || "" }));
   }
 
@@ -441,6 +441,8 @@ window.ConsoleSecretary = (() => {
     });
     return h("div", { class: "sec-value-row" }, lead ? h("span", { class: "dim", text: lead }) : null, field, send);
   }
+  // "3,000", "¥3,000", "３０００円": a number with a short unit, not a sentence that contains a digit.
+  const IS_NUMBER = /^[-+]?[^\s\w]?\s*[0-9０-９][0-9０-９,，.．]*\s*\S{0,4}$/;
   // A choice that asks for a value (another day, which year) opens a field instead of sending.
   function optionButton(card, o, i) {
     const open = asking.get(card.request_id) === i;
@@ -450,7 +452,7 @@ window.ConsoleSecretary = (() => {
         if (!o.input) { choose(card, [i], e.currentTarget); return; }
         // A note typed first is the text or number this choice asks for: send it, not a second field.
         const rid = card.request_id, note = (comments[rid] || "").trim();
-        if (!open && note && (o.input === "text" || (o.input === "number" && /[0-9０-９]/.test(note)))) {
+        if (!open && note && (o.input === "text" || (o.input === "number" && IS_NUMBER.test(note)))) {
           const before = values[rid];
           values[rid] = note; comments[rid] = "";
           choose(card, [i], e.currentTarget).then((ok) => { if (!ok) { values[rid] = before; comments[rid] = note; } });

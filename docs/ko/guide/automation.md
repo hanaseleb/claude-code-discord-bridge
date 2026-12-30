@@ -102,7 +102,7 @@ jobs:
 
 ## 예약 작업
 
-코드 변경, 재배포 없이 런타임에 주기적인 Claude Code 작업을 등록하세요.
+코드 변경, 재배포 없이 런타임에 주기적인 Claude Code 작업을 등록하세요. 요일 지정, 일회성 작업, 실행 결과는 [일정](../../schedules.md)을 참조하세요.
 
 Discord 세션 안에서 Claude가 작업을 등록할 수 있습니다:
 
@@ -110,7 +110,7 @@ Discord 세션 안에서 Claude가 작업을 등록할 수 있습니다:
 # Claude calls this inside a session:
 curl -X POST "$CCDB_API_URL/api/tasks" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
+  -d '{"name": "outdated-deps", "prompt": "Check for outdated deps and open an issue if found", "interval_seconds": 604800}'
 ```
 
 또는 자체 스크립트에서 등록:
@@ -119,7 +119,7 @@ curl -X POST "$CCDB_API_URL/api/tasks" \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Weekly security scan", "interval_seconds": 604800}'
+  -d '{"name": "security-scan", "prompt": "Weekly security scan", "interval_seconds": 604800}'
 ```
 
 30초 마스터 루프가 기한이 된 작업을 집어 들어 Claude Code 세션을 자동으로 스폰합니다.
@@ -146,7 +146,9 @@ curl -X POST http://localhost:8080/api/tasks \
 
 ### 작업 익명화
 
-작업을 등록할 때 `"anonymize": true`를 보내면 해당 대화가 [익명화](../../anonymize-contexts.md)됩니다. 값은 불리언이어야 하며 그 밖의 값은 `400`입니다. 생략해도 컨텍스트나 기본값이 켜 둔 익명화가 꺼지지는 않습니다. `PATCH`로는 바뀌지 않으므로 작업을 삭제하고 다시 등록하세요. `claude` 백엔드만 익명화해 실행할 수 있으며 다른 백엔드에서는 실행이 거부됩니다.
+작업을 등록할 때 `"anonymize": true`를 보내면 해당 대화가 [익명화](../../anonymize-contexts.md)됩니다. 값은 불리언이어야 하며 그 밖의 값은 `400`입니다. 생략해도 컨텍스트나 기본값이 켜 둔 익명화가 꺼지지는 않습니다. `PATCH`는 `anonymize`를 무시하므로, 변경하려면 작업을 삭제하고 다시 등록하세요. `claude`와 `codex` 백엔드만 익명화해 실행할 수 있으며 다른 백엔드에서는 실행이 거부됩니다. Codex에는 [ChatGPT 로그인](../../anonymization.md#codex)이 필요합니다.
+
+등록할 때 `from_thread` 또는 `thread_id`가 익명화된 대화를 가리키면 `"anonymize": false`를 보내더라도 작업이 익명화됩니다. `PATCH`로 작업을 변경할 때도 `from_thread`는 똑같이 작동합니다.
 
 ## 자동 업그레이드
 
@@ -171,7 +173,7 @@ await bot.add_cog(AutoUpgradeCog(bot, config))
 
 `slash_command_enabled=True`이면, 인가된 사용자는 누구나 Discord에서 직접 `/upgrade`를 실행하여 동일한 업그레이드 파이프라인을 트리거할 수 있습니다 — webhook이 필요 없습니다. 이 명령은 텍스트 채널과 스레드 모두에서 작동합니다(스레드 안에서 실행하면 부모 채널에 업그레이드 스레드를 생성함). `upgrade_approval`과 `restart_approval` 게이트를 준수하고, 진행 스레드를 생성하며, 동시 실행을 우아하게 처리합니다(이미 업그레이드가 진행 중이면 에페메랄로 응답).
 
-업그레이드 스레드 제목에도 에이전트 스레드와 같은 결과 표시가 붙습니다. 승인 대기 중에는 📋, 재시작이 시작되거나 재시작 없이 업그레이드가 완료되면 ✅, 단계 실패 시 ⚠️가 붙습니다. 승인 전에 봇이 재시작되어 남은 요청은 ✅로 닫히고 다음 릴리스 때 새 스레드가 열립니다. 따라서 콘솔에는 실제로 응답을 기다리는 업그레이드만 나열됩니다.
+업그레이드 스레드 제목에도 에이전트 스레드와 같은 결과 표시가 붙습니다. 승인 대기 중에는 📋, 재시작이 시작되거나 재시작 없이 업그레이드가 완료되면 ✅, 단계 실패 시 ⚠️가 붙습니다. 재시작만 예약한 업그레이드는 열린 상태로 남아 있다가 해당 재시작 후 ✅가 됩니다. 콘솔의 업그레이드 대화에도 같은 표시가 붙습니다. 승인 전에 봇이 재시작되어 남은 요청은 ✅로 닫히고 다음 릴리스 때 새 스레드가 열립니다. 따라서 콘솔에는 실제로 응답을 기다리는 업그레이드만 나열됩니다.
 
 재시작 전에 `AutoUpgradeCog`는:
 
@@ -210,11 +212,12 @@ uv sync --extra api
 | POST | `/api/schedule` | 알림 예약 |
 | GET | `/api/scheduled` | 대기 중인 알림 목록 |
 | DELETE | `/api/scheduled/{id}` | 알림 취소 |
-| POST | `/api/tasks` | 예약된 Claude Code 작업 등록. `anonymize: true`는 [해당 대화를 익명화](#작업-익명화)합니다 |
+| POST | `/api/tasks` | 예약된 Claude Code 작업 등록. 반복 실행, 특정 `weekdays` 실행 또는 `run_at`으로 한 번 실행할 수 있습니다([필드](../../schedules.md#register-through-the-api)). `anonymize: true`는 [해당 대화를 익명화](#작업-익명화)합니다 |
 | GET | `/api/tasks` | 등록된 작업 목록 |
+| GET | `/api/tasks/{id}/runs` | 작업의 최근 실행 20건을 최신순으로 나열. [상태](../../schedules.md#results), 대화, 오류 포함 |
 | DELETE | `/api/tasks/{id}` | 작업 삭제 |
 | PATCH | `/api/tasks/{id}` | 작업 업데이트(활성화/비활성화, 일정 변경, 백엔드/모델 고정) |
-| POST | `/api/spawn` | 새 Discord 스레드를 만들고 Claude Code 세션을 비차단 방식으로 시작합니다. `auto_start: false`로 첫 사용자 답장까지 에이전트를 보류하고(답장은 [첫 게시물을 배경 정보로 덧붙여](features.md#프로그래밍-방식-세션-생성) 전달됨) `user_id`로 요청자를 스레드에 추가하거나 `ai`(`{backend, model, effort, connection}`)으로 모든 턴의 AI를 고정합니다([백엔드](../../backends.md#choosing-the-ai-per-spawn) 참조). `parent_thread_id`가 다른 작업을 시작하지 않는 [목표 세션](../goals.md#목표와-차분히-마주하기)이면 409를 반환합니다. |
+| POST | `/api/spawn` | 새 Discord 스레드를 만들고 Claude Code 세션을 비차단 방식으로 시작합니다. `auto_start: false`로 첫 사용자 답장까지 에이전트를 보류하고(답장은 [첫 게시물을 배경 정보로 덧붙여](features.md#프로그래밍-방식-세션-생성) 전달됨, 시작 여부를 묻는 카드가 표시됨) `user_id`로 요청자를 스레드에 추가하거나 `ai`(`{backend, model, effort, connection}`)으로 모든 턴의 AI를 고정합니다([백엔드](../../backends.md#choosing-the-ai-per-spawn) 참조). `parent_thread_id`가 다른 작업을 시작하지 않는 [목표 세션](../goals.md#목표와-차분히-마주하기)이면 409를 반환합니다. |
 | POST | `/api/ingest` | base64 첨부 파일이 있는 인증된 외부 스폰(브라우저 확장 / webhook); 결과 조회가 구성된 경우 `result_id` 반환 |
 | GET | `/api/ingest/{result_id}` | 스폰된 세션의 최종 답변 폴링(`status`/`result`/`error`/`thread_id`) |
 | GET | `/api/ingest/summary` | 긴 인제스트 스레드의 누적 요약과 `marker`을 `key`로 조회해 클라이언트가 차이만 내보내도록 합니다(인제스트 토큰 필요). |
@@ -233,7 +236,7 @@ uv sync --extra api
 | GET | `/api/slots` | 세션 슬롯 대기열. `max_slots`, 슬롯 점유 스레드(`running`), 시작 순서대로 정렬한 대기열(`waiting`) |
 | GET | `/api/restart` | 재시작 예약 상태. `reserved`, `phase`(`idle` / `draining` / `restarting`), 실행 및 대기 수, `last_error` |
 | POST | `/api/restart` | 재시작을 예약합니다. 대기열을 보류하고 실행 작업이 없어지면 재시작한 뒤 대기 중인 모든 작업을 다시 실행합니다(202, 이미 예약된 경우 200). |
-| DELETE | `/api/restart` | 예약을 취소하고 대기열을 재개합니다(예약 없음 404, 이미 재시작 중 409). |
+| DELETE | `/api/restart` | 예약을 취소하고 대기열을 재개합니다. 재시작 후 이어질 예정이던 대화는 달리 진행시킬 요소가 없으면 카드를 받습니다(예약 없음 404, 이미 재시작 중 409). |
 | POST | `/api/slots/{thread_id}/{action}` | 대기열 제어. 대기 스레드에 `prioritize` / `defer`, 실행 중인 스레드에 `pause` 적용(잘못된 상태 404, `nothing_waiting` 등 충돌 409, 한도 미설정 503) |
 | GET | `/api/search` | 키워드로 과거 스레드 검색. 요약과 작업 디렉터리에 `LIKE` 적용, `body=1` 추가 시 로컬 Claude 기록도 grep 검색(각 결과에 `snippet`과 `source` 포함). 결과마다 Discord `deep_link` 반환(`q` 필수, `origin` 선택, `limit` 최대 50) |
 | GET | `/api/threads/{thread_id}/messages` | 다른 스레드의 대화를 오래된 것부터 읽기(`limit`) |
@@ -290,7 +293,7 @@ curl -X POST http://localhost:8080/api/notify \
 curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer your-secret" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "Daily standup summary", "interval_seconds": 86400}'
+  -d '{"name": "daily-standup", "prompt": "Daily standup summary", "interval_seconds": 86400}'
 ```
 
 ---

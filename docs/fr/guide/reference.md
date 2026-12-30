@@ -63,12 +63,15 @@
 - **Salon de coordination** — La variable d’environnement `COORDINATION_CHANNEL_ID` fournit le salon de repli d’AI Lounge, sans événements de cycle de vie distincts côté bot.
 
 ### Tâches planifiées
-- **SchedulerCog** — Exécuteur périodique sur SQLite avec boucle principale de 30 secondes.
-- **Enregistrement autonome** — Claude enregistre les tâches via `POST /api/tasks` pendant une discussion.
+- **SchedulerCog** — Exécuteur de tâches sur SQLite avec boucle principale de 30 secondes.
+- **Enregistrement autonome** — Demandez une planification dans une conversation et l’agent l’enregistre via `POST /api/tasks`.
+- **Jours et dates** — Exécution à intervalle régulier, aux `weekdays` choisis ou une seule fois à `run_at` ; un travail ponctuel est considéré comme consommé dès son démarrage et n’est pas répété après un échec.
+- **Résultats par exécution** — `GET /api/tasks/{id}/runs` indique comment les dernières exécutions se sont terminées, avec leurs conversations (voir [Planifications](../../schedules.md)).
 - **Sans modification du code** — Ajout, retrait et modification à chaud.
 - **Activation et désactivation** — Suspendez les tâches sans les supprimer (`PATCH /api/tasks/{id}`).
 - **Moteur et modèle par tâche** — Imposez un moteur et éventuellement un modèle via `backend` / `model`. Les autres tâches suivent les valeurs actives de `/backend` et `/model`.
 - **Attentes** — `POST /api/waits` permet de terminer le tour pendant la CI. ccdb interroge la commande de vérification et reprend le fil à la fin. L’attente survit aux redémarrages (voir `docs/waits.md`).
+- **Une prochaine étape après chaque tour** — Un tour qui se termine sans carte, sans candidature à la clôture et sans rien qui relance le fil donne lieu à une seule relance automatique, puis, si cela ne suffit pas, à une carte pour vous (voir [Comment un tour se termine](../../turn-endings.md)).
 
 ### Automatisation CI/CD
 - **Déclencheurs webhook** — Lancez des tâches Claude Code depuis GitHub Actions ou tout système CI/CD.
@@ -134,7 +137,7 @@
 - **Moteur pi** (facultatif) — `/backend pi` lance la CLI [pi](https://github.com/earendil-works/pi), qui unifie Anthropic, OpenAI, Google, GitHub Copilot et les serveurs locaux compatibles OpenAI derrière un agent. Les modes non interactifs de pi n’ont ni bac à sable ni boucle d’approbation. ccdb refuse donc le tour tant que `CCDB_PI_ALLOW_UNSANDBOXED=1` n’est pas défini dans l’environnement de déploiement (jamais par fil, sinon tout utilisateur Discord pourrait s’accorder ce droit). Les paramètres, compétences et extensions `.pi/` du projet sont refusés sauf si `CCDB_PI_APPROVE_PROJECT=1`. Voir [docs/pi-backend.md](../../pi-backend.md).
 - **`/ask` — escalade explicite** (facultative) — Envoie à un modèle externe puissant une question autonome anonymisée sans contexte du projet, fichiers ni outils, puis rétablit les noms réels dans la réponse. Une liste d’*autorisation* vide (`--tools ""`) évite de réécrire une liste d’interdiction à chaque nouvel outil de la CLI. L’isolation est vérifiée avant chaque lancement. Un évaluateur local vérifie d’abord si le remplacement masque l’objet de la question. Demander « les avantages et inconvénients de `org-002` » est parfaitement anonyme et impossible à traiter. Il bloque alors l’envoi, sauf dérogation par `force: true`. Voir [docs/escalation.md](../../escalation.md).
 - **Passerelle d’anonymisation** (facultative) — Remplace les termes identifiant l’organisation par des alias stables avant l’envoi à Claude ou Codex et les rétablit dans la réponse. Un modèle local recherche les oublis et bloque par défaut l’envoi s’il en trouve. Avec `CCDB_ANONYMIZE_POLICY=adopt`, il inscrit un alias pour le terme signalé dans la table de correspondance et envoie la demande. Un nouveau nom de client ne bloque plus la commande jusqu’à modification manuelle des règles. La fonction reste désactivée tant que vous n’avez pas écrit de fichier de règles. Voir [docs/anonymization.md](../../anonymization.md).
-- **Conversations anonymisées** (facultatives) — Un relais local remplace les noms dans tout ce que Claude Code envoie, y compris les fichiers, la sortie des commandes et les arguments des outils, puis les rétablit dans la réponse. Les noms sont repérés sur le CPU après `ccdb anonymize install`, et ce qui ne peut pas être protégé est refusé. Activez cette fonction par contexte ou par projet dans la Console, ou pour une seule conversation avec `/anonymize on`. Voir [docs/anonymize-contexts.md](../../anonymize-contexts.md) et [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation).
+- **Conversations anonymisées** (facultatives) — Un relais local remplace les noms dans tout ce que Claude Code, ou Codex avec sa [connexion ChatGPT](../../anonymization.md#codex), envoie au modèle, y compris les fichiers, la sortie des commandes et les arguments des outils, puis les rétablit dans la réponse. Les noms sont repérés sur le CPU après `ccdb anonymize install`, et ce qui ne peut pas être protégé est refusé. Activez cette fonction par contexte ou par projet dans la Console, ou pour une seule conversation avec `/anonymize on`. Voir [docs/anonymize-contexts.md](../../anonymize-contexts.md) et [docs/anonymization.md](../../anonymization.md#anonymizing-a-whole-conversation).
 
 ---
 

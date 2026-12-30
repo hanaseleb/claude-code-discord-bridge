@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 50 | 60 | 46 |
-| ❌ gap | 11 | 1 | 14 |
+| ✅ works | 52 | 61 | 48 |
+| ❌ gap | 10 | 1 | 13 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (0): .
@@ -66,12 +66,14 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 |---|---|---|---|
 | Wait for an external job and resume the conversation 🧪 | ✅ | ✅ | ✅ |
 | Scheduled task opens a conversation 🧪 | ✅ | ✅ | ✅ |
+| Scheduled tasks keep a result per run, and one-time work runs once | ✅ | ✅ | ✅ |
 | Scheduled notification (/api/schedule) 🧪 | ✅ | ✅ | ✅ |
 | Immediate notification (/api/notify) 🧪 | ✅ | ✅ | ✅ |
 | Message another conversation (/api/threads/{id}/message) 🧪 | ✅ | ✅ | ✅ |
 | Start a child conversation (/api/spawn) 🧪 | ✅ | ✅ | ✅ |
 | Reply to a conversation opened with auto_start: false 🧪 | ✅ | ✅ | ✅ |
 | Mark the outcome (candidate, waiting, review, action) 🧪 | ✅ | ✅ | ✅ |
+| Every ended turn needs you, is finished, or resumes by itself (one follow-up, then a card) 🧪 | ✅ | ✅ | ✅ |
 | Complete and archive a conversation 🧪 | ✅ | ✅ | ✅ |
 | Update the project notes after a conversation is completed (ADR-0044) | ✅ | ✅ | ✅ |
 | Define an outcome, plan with AI and mark a goal achieved without a notes provider | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |

@@ -23,7 +23,7 @@ test('pausing holds late list changes, keeps messages live and resumes with a fr
     await route.fulfill({json:data});
   });
   await page.goto('http://console.test/#me');
-  await page.locator('#nav-settings-toggle').click();  // the pause button lives under ⚙️ Settings
+  await page.locator('#nav-settings-toggle').click();
   const pause = page.locator('#list-updates');
   const notice = page.locator('#list-notice');
   const title = page.locator('#list .title').first();
@@ -57,6 +57,8 @@ test('pausing holds late list changes, keeps messages live and resumes with a fr
   await pause.press('Space');
   await page.locator('#list .title', {hasText:'Task 3'}).waitFor();
   assert.ok(await notice.isHidden());
+  // The menu rebuild moves the control; the keyboard stays on it.
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'list-updates');
   await pause.click();
   await page.evaluate(() => pollBoard());
   assert.equal(await notice.innerText(), 'List updates paused');

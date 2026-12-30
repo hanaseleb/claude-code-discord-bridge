@@ -37,11 +37,11 @@ async function open(t, width) {
   return page;
 }
 
-const style = (page, sel, pseudo) => page.locator(sel).first().evaluate((e, pseudo) => {
-  const s = getComputedStyle(e, pseudo);
+const style = (page, sel) => page.locator(sel).first().evaluate(e => {
+  const s = getComputedStyle(e);
   return {bg: s.backgroundColor, left: `${s.borderLeftWidth} ${s.borderLeftStyle} ${s.borderLeftColor}`,
-    top: s.borderTopColor, mask: s.maskImage || s.webkitMaskImage, name: getComputedStyle(e.querySelector('.who') || e).color};
-}, pseudo);
+    name: getComputedStyle(e.querySelector('.who')).color};
+});
 
 test('Fluent: own messages have a yellow bar and no card; answers keep the card', {timeout: 30000}, async t => {
   const page = await open(t, 390);
@@ -52,11 +52,13 @@ test('Fluent: own messages have a yellow bar and no card; answers keep the card'
   assert.equal(me.name, 'rgb(255, 210, 128)', 'own name is yellow');
   assert.equal(ai.bg, 'rgb(41, 41, 41)', 'answer keeps the card fill');
   assert.equal(ai.left, '1px solid rgb(73, 73, 73)', 'answer keeps the plain card edge');
-  const meIcon = await style(page, '.msg.human .who > span:first-child', '::before');
-  const aiIcon = await style(page, '.msg.agent .who > span:first-child', '::before');
-  assert.match(meIcon.mask, /^url\("data:image\/svg/, 'own name has the person icon');
-  assert.match(aiIcon.mask, /^url\("data:image\/svg/, 'answer name has the bot icon');
-  assert.notEqual(meIcon.mask, aiIcon.mask, 'the two icons differ');
+  const mask = role => page.locator(`.msg.${role} .who > span:first-child`).first()
+    .evaluate(e => getComputedStyle(e, '::before').maskImage);
+  const person = await mask('human');
+  const bot = await mask('agent');
+  assert.match(person, /^url\("data:image\/svg/);
+  assert.match(bot, /^url\("data:image\/svg/);
+  assert.notEqual(person, bot);
 });
 
 test('Fluent phone: folded rows under a thread centre their text vertically', {timeout: 30000}, async t => {

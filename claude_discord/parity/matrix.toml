@@ -161,6 +161,14 @@ console = { status = "yes" }
 teams = { status = "yes", via = "channel_id names the Teams channel; the router opens the conversation there" }
 
 [[capability]]
+id = "scheduled-task-results"
+title = "Scheduled tasks keep a result per run, and one-time work runs once"
+area = "automation"
+discord = { status = "yes", via = "the same scheduler; results through GET /api/tasks/{id}/runs" }
+console = { status = "yes", via = "/console/api/schedules" }
+teams = { status = "yes", via = "the same scheduler; results through GET /api/tasks/{id}/runs" }
+
+[[capability]]
 id = "scheduled-notification"
 title = "Scheduled notification (/api/schedule)"
 area = "automation"
@@ -214,6 +222,15 @@ scenario = "outcome_markers"
 discord = { status = "yes", via = "thread title prefix" }
 console = { status = "yes", via = "conversation marker" }
 teams = { status = "yes", via = "one line in the conversation; the label keeps the marker" }
+
+[[capability]]
+id = "turn-settlement"
+title = "Every ended turn needs you, is finished, or resumes by itself (one follow-up, then a card)"
+area = "automation"
+scenario = "turn_settlement"
+discord = { status = "yes", via = "automatic; the thread title shows the state" }
+console = { status = "yes", via = "automatic; a card, or \"waiting to resume\" with the reason and time" }
+teams = { status = "yes", via = "automatic; one line in the conversation; the label keeps the marker" }
 
 [[capability]]
 id = "complete-archive"
