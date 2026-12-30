@@ -10,7 +10,7 @@ const HEADS = {ja: ['AI', '通知', '表示と操作', '機能とアカウント
 for (const [fluent, width, lang] of [[false, 390, 'ja'], [true, 390, 'en'], [false, 1440, 'en'], [true, 1440, 'ja']]) {
   {
     test(`Settings rows share one look at ${width}px (fluent ${fluent}, ${lang})`, {timeout: 60000}, async (t) => {
-      const browser = await launchBrowser(t);
+      const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM);
       const page = await browser.newPage({viewport: {width, height: 1600}, locale: lang === 'en' ? 'en-US' : 'ja-JP'});
       const json = (route, data) => route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
       await routeConsole(page, async (route, {pathname: p}) => {
@@ -48,4 +48,33 @@ for (const [fluent, width, lang] of [[false, 390, 'ja'], [true, 390, 'en'], [fal
       assert.ok(box.width <= 24, `checkbox is ${box.width}px wide`);
     });
   }
+}
+
+// Opening Settings makes the menu scroll. Where a scrollbar takes room (Windows), the menu's rows
+// must not get narrower when it appears.
+for (const fluent of [false, true]) {
+  test(`opening Settings keeps the menu rows' width with visible scrollbars (fluent ${fluent})`, {timeout: 60000}, async (t) => {
+    const browser = await launchBrowser(t, process.env.CONSOLE_TEST_CHROMIUM, {scrollbars: true});
+    const page = await browser.newPage({viewport: {width: 1440, height: 800}, locale: 'ja-JP'});
+    const json = (route, data) => route.fulfill({contentType: 'application/json', body: JSON.stringify(data)});
+    await routeConsole(page, async (route, {pathname: p}) => {
+      if (p.endsWith('/preview/fluent')) return json(route, {enabled: fluent, store: true});
+      if (p.endsWith('/board')) return json(route, {items: [], slots: {running: 2, max: 3}, places: [], pages: []});
+      return json(route, {});
+    });
+    await page.goto('http://console.test/');
+    await page.locator('#nav-settings-toggle').waitFor();
+    const measure = () => page.evaluate(() => {
+      const nav = document.getElementById('nav');
+      return {inner: nav.clientWidth, row: document.getElementById('nav-settings-toggle').getBoundingClientRect().width,
+        scrolls: nav.scrollHeight > nav.clientHeight};
+    });
+    const before = await measure();
+    await page.locator('#nav-settings-toggle').click();
+    await page.locator('#nav-settings-body').waitFor();
+    const after = await measure();
+    assert.ok(after.scrolls, 'the open Settings menu should overflow for this check to mean anything');
+    assert.equal(after.inner, before.inner, 'the menu got narrower when Settings opened');
+    assert.equal(after.row, before.row, 'the Settings row got narrower when it opened');
+  });
 }
