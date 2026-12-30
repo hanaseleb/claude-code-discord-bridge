@@ -108,6 +108,7 @@ test('A server that knows no preview shows no menu entry', {timeout: 60000}, asy
 test('Fluent toggles in place and restores the original control styles', async t => {
   const browser = await launchBrowser(t);
   const {page, posts} = await open(browser, {width: 1440, height: 1000}, {fluent: true});
+  await page.locator('#nav-settings-toggle').click();
   await page.locator('.nav-devpreview-btn').click();
   const toggle = page.locator('#dp-fluent');
   await toggle.waitFor();

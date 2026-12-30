@@ -23,13 +23,14 @@ test('pausing holds late list changes, keeps messages live and resumes with a fr
     await route.fulfill({json:data});
   });
   await page.goto('http://console.test/#me');
+  await page.locator('#nav-settings-toggle').click();  // the pause button lives under ⚙️ Settings
   const pause = page.locator('#list-updates');
   const notice = page.locator('#list-notice');
   const title = page.locator('#list .title').first();
   await title.click();
   await page.locator('#msgs', {hasText:'Reply 1'}).waitFor();
   assert.ok(await notice.isHidden());
-  assert.equal(await pause.innerText(), 'Pause list updates');
+  assert.equal(await pause.innerText(), '🔄 List updates: on');
   version = 2;
   const request = page.waitForRequest(r => new URL(r.url()).pathname.endsWith('/board'));
   const pending = page.evaluate(() => pollBoard());
@@ -84,6 +85,7 @@ test('a turn that ends while the list is paused shows its answer and leaves the 
   const title = page.locator('#list .title').first();
   await title.click();
   await page.locator('.live-stop').waitFor();
+  await page.locator('#nav-settings-toggle').click();
   await page.locator('#list-updates').click();
   running = false;
   await page.locator('#msgs', {hasText:'Finished answer'}).waitFor();
