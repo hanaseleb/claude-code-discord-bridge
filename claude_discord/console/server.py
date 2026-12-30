@@ -2451,7 +2451,9 @@ class ConsoleServer:
             return (
                 busy
                 if key in self._compacting
-                else await self._reply_in_console(item_id, key, text, who, brief, metered, ai)
+                else await self._reply_in_console(
+                    item_id, key, text, who, brief, metered, ai, retitle_text
+                )
             )
         thread, err = await self._thread_for(item_id)
         if err:
@@ -2894,6 +2896,10 @@ class ConsoleServer:
                 "console: conversation %s started but %s could not follow", thread_key, _q(item_id)
             )
             return _error("the conversation started, but the item could not be linked to it", 500)
+        if not automatic and overlay.title is None:
+            self._auto_title(
+                thread_key, "\n".join(filter(None, (item.title, item.note, extra))), first=True
+            )
         return web.json_response({"item": overlay.as_dict()}, status=201)
 
     async def _meter_chat_reply(self, thread: Any, text: str, who: str) -> None:
@@ -2925,6 +2931,7 @@ class ConsoleServer:
         brief: str | None,
         metered: bool,
         ai: TurnAI | None = None,
+        retitle_text: str | None = None,
     ) -> web.Response:
         if self.sessions is None:
             return _error("the console cannot run agents in this deployment", 503)
@@ -2938,6 +2945,8 @@ class ConsoleServer:
             )
         except LookupError:
             return _error("unknown conversation", 404)
+        if metered and retitle_text:
+            self._auto_title(thread_key, retitle_text, first=False)
         logger.info("console: %s replied in conversation %s", _q(who), thread_key)
         # "injected": the running turn took it; "queued": it runs as the next turn.
         delivery = "injected" if injected is True else "queued"
@@ -3051,6 +3060,17 @@ class ConsoleServer:
 
     # -- helpers -----------------------------------------------------------
     _json = staticmethod(json_object)
+
+    def _auto_title(self, key: int, text: str, *, first: bool) -> None:
+        from . import auto_titles
+
+        enabled = getattr(self.api.bot, "auto_rename_threads", None)
+        if not isinstance(enabled, bool):
+            enabled = os.getenv("THREAD_AUTO_RENAME", "").lower() in ("1", "true", "yes")
+        if enabled and text.strip():
+            self._background(
+                auto_titles.suggest(self.api, self.work_repo.db_path, key, text, first=first)
+            )
 
     def _chat_cog(self) -> Any:
         cogs = getattr(self.api.bot, "cogs", None)
