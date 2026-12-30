@@ -120,7 +120,10 @@
     if (narrow.matches && document.documentElement.classList.contains("phone-compact")) {
       if (!shown) strip.hidden = true;
       const focused = document.activeElement?.classList.contains("u-toggle");
-      const close = el("button", "u-toggle", "▴");
+      const close = el("button", "u-toggle u-close");
+      // Fluent ChevronUp 20 Regular: the ▴ glyph was 12px inside a 44px target.
+      close.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">'
+        + '<path d="M4.15 12.35a.5.5 0 0 0 .7 0L10 7.21l5.15 5.14a.5.5 0 0 0 .7-.7l-5.5-5.5a.5.5 0 0 0-.7 0l-5.5 5.5a.5.5 0 0 0 0 .7"/></svg>';
       close.type = "button";
       close.title = L.hide;
       close.setAttribute("aria-label", close.title);
