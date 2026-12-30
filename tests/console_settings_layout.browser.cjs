@@ -66,8 +66,9 @@ for (const fluent of [false, true]) {
     await page.locator('#nav-settings-toggle').waitFor();
     const measure = () => page.evaluate(() => {
       const nav = document.getElementById('nav');
+      const name = nav.querySelector('.brand-name');
       return {inner: nav.clientWidth, row: document.getElementById('nav-settings-toggle').getBoundingClientRect().width,
-        scrolls: nav.scrollHeight > nav.clientHeight};
+        scrolls: nav.scrollHeight > nav.clientHeight, nameCut: name.scrollWidth > name.clientWidth};
     });
     const before = await measure();
     await page.locator('#nav-settings-toggle').click();
@@ -76,5 +77,6 @@ for (const fluent of [false, true]) {
     assert.ok(after.scrolls, 'the open Settings menu should overflow for this check to mean anything');
     assert.equal(after.inner, before.inner, 'the menu got narrower when Settings opened');
     assert.equal(after.row, before.row, 'the Settings row got narrower when it opened');
+    assert.ok(!before.nameCut && !after.nameCut, 'the product name is cut off beside the scrollbar gutter');
   });
 }
