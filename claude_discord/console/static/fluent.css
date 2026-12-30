@@ -65,15 +65,6 @@
 .preview-fluent .row.fresh .title::before {
   border-radius: var(--borderRadiusCircular) !important;
 }
-.preview-fluent .fluent-text { pointer-events: none; }
-.preview-fluent .fluent-original {
-  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
-}
-.preview-fluent .fluent-text svg {
-  /* Regular 20 paths are thin at text size: a stroke in the same colour thickens every line. */
-  width: 1.25em; height: 1.25em; vertical-align: -.25em; fill: currentColor;
-  stroke: currentColor; stroke-width: .9px; paint-order: stroke;
-}
 .preview-fluent :is(.nav, .usage) { background: var(--nav); }
 .preview-fluent :is(.list-pane, .detail, .thread-group .family-root) { background: var(--bg); }
 .preview-fluent :is(.usage, .usage-icon) { --u-warn: var(--me); }
