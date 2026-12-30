@@ -5,6 +5,7 @@
 .hc-bar, .hc-actions { display:flex; align-items:center; gap:8px; }
 .hc-bar { padding:8px; flex-wrap:wrap; border-bottom:1px solid var(--line); }
 .hc-bar strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hc-bar .btn { display:inline-flex; align-items:center; justify-content:center; }
 .hc-bar .btn[aria-pressed="true"] { color:var(--accent); border-color:currentColor; }
 .hc-bar .hc-toggle { display:none; }
 .hc-main { position:relative; display:flex; flex:1; min-height:0; }

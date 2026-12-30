@@ -243,9 +243,9 @@ for (const engine of engines) {
 
 const file = '/console/api/files/42/' + 'a'.repeat(32) + '/report.HTML';
 const quote = {kind:'text', exact:'Original', prefix:'', suffix:'', start:0};
-async function viewer(t, engine, width, failures = 0) {
+async function viewer(t, engine, width, failures = 0, touch = false) {
   const browser = await launchEngine(t, engine);
-  const page = await browser.newPage({viewport:{width, height:800}});
+  const page = await browser.newPage({viewport:{width, height:800},hasTouch:touch});
   page.setDefaultTimeout(7000);
   const posts = [];
   const doc = {revision:'1', thread:'t42', comments:[{id:'a', anchor:quote, status:'needs_person',
@@ -283,8 +283,8 @@ async function viewer(t, engine, width, failures = 0) {
   await page.goto('http://console.test/', {timeout:30000});
   assert.ok(await page.evaluate(() => !!window.ConsoleHtmlComments));
   await page.waitForFunction(() => ConsoleHtmlComments.enabled(), null, {timeout:30000});
-  await page.evaluate(path => {
-    document.documentElement.lang = 'en';
+  await page.evaluate(({path,touch}) => {
+    document.documentElement.lang = touch ? 'ja' : 'en';
     const register = ConsoleNet.busy;
     window.checks = new Set();
     ConsoleNet.busy = check => {
@@ -293,7 +293,7 @@ async function viewer(t, engine, width, failures = 0) {
       return () => { checks.delete(check); remove(); };
     };
     ConsoleHtmlComments.button(path, 'report.HTML').click();
-  }, file);
+  }, {path:file,touch});
   const dialog = page.locator('.hc-dialog');
   const inner = dialog.frameLocator('iframe');
   if (failures < 2) {
@@ -550,4 +550,26 @@ if op=="patch": sys.stdout.buffer.write(src.patch(patches))
   await click('Restore');
   await inner.getByText('New & fresh').waitFor();
   assert.equal(raw,original.replace('Original','New &amp; fresh').replace('Second','<b>Bold</b>'));
+});
+
+for (const engine of engines) test(engine + ' centers every Japanese toolbar label on a touch screen', async t => {
+  const {dialog, page} = await viewer(t, engine, 390, 0, true);
+  await page.evaluate(async () => {
+    document.documentElement.classList.add('preview-fluent');
+    await document.fonts.ready;
+  });
+  const offsets = await dialog.locator('.hc-bar:visible .btn:visible').evaluateAll(buttons =>
+    buttons.map(button => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const text = range.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      return [button.textContent, (text.top + text.bottom - box.top - box.bottom) / 2];
+    }));
+  assert.equal(offsets.length, 6);
+  const shifts = offsets.map(([,dy]) => dy);
+  assert.ok(shifts.every(dy => Math.abs(dy) <= 1), JSON.stringify(offsets));
+  assert.ok(Math.max(...shifts) - Math.min(...shifts) <= 1, JSON.stringify(offsets));
+  await page.setViewportSize({width:1280,height:800});
+  assert.equal(await dialog.locator('.hc-toggle').isVisible(), false);
 });
