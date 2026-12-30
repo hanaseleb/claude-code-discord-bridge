@@ -17,6 +17,7 @@ import logging
 
 import discord
 
+from . import discord_names
 from .thread_marker import set_outcome_thread_name
 
 logger = logging.getLogger(__name__)
@@ -41,7 +42,7 @@ async def _rename(thread: discord.Thread, outcome: str | None) -> Exception | No
     if renamed == current.strip():
         return None
     try:
-        await thread.edit(name=renamed)
+        await discord_names.edit(thread, lambda name: set_outcome_thread_name(name, outcome))
     except discord.NotFound as exc:  # thread deleted since the turn ended; nothing to title
         logger.info("Thread %d is gone; skipping outcome %r", thread.id, outcome)
         return exc
