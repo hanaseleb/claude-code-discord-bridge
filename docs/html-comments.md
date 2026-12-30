@@ -13,7 +13,11 @@ or in Deliverables. This view runs scripts. Use **Preview** for the scriptless v
    sends the request to the conversation that delivered the file. **Thread** opens that
    conversation in a new tab. If you see **Saved, but not delivered to AI**, the comment
    is on file. Check the conversation before sending a follow-up.
-3. **AI's turn** means a reply is due. The agent receives the delivered file path and
+3. Your messages appear on the right and AI replies on the left. **AI is thinking**
+   marks the first unanswered comment accepted by a running turn. **Next in line**
+   and **Queued** show the remaining delivery order. A turn can receive several
+   messages at once, so the agent may reply out of order. **Awaiting AI reply**
+   means no live delivery is known. The agent receives the delivered file path and
    instructions to edit it in place and reply on the comment. **Your turn** appears
    when the agent replies. Click a comment to return to its location. On small screens,
    use **Comments** to show or hide the list.

@@ -51,8 +51,15 @@ window.ConsoleHtmlComments = (() => {
     return null;
   }
 
-  const quote = a => h("blockquote", { text: a.kind === "text"
-    ? [...a.exact].slice(0, 200).join("") : "<" + a.tag + "> " + a.text });
+  function quote(anchor) {
+    // Keep selectors, source tags and old document-level script snippets out of the discussion.
+    let text;
+    if (anchor.kind === "text") text = [...anchor.exact].slice(0, 200).join("");
+    else if (["html", "body", "head"].includes(anchor.tag)) text = tr("ページ全体", "Whole page");
+    else text = anchor.text || (["img","svg","canvas"].includes(anchor.tag)
+      ? tr("画像", "Image") : tr("選択した部分", "Selected area"));
+    return h("blockquote", { text });
+  }
 
   const escapeText = text => text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
   function safeLink(raw) {
@@ -219,9 +226,6 @@ window.ConsoleHtmlComments = (() => {
     const compose = h("div", { class: "hc-compose", hidden: true });
     const side = h("div", { class: "hc-side" }, compose, list);
     const error = h("div", { class: "hc-error", role: "alert" });
-    let busy = false;
-    const working = h("div", { class: "hc-working", role: "status", hidden: true },
-      h("span", { class: "hc-working-bar", "aria-hidden": "true" }), h("span", { text: tr("AIが作業中…", "AI is working…") }));
     const toggle = btn(tr("コメント", "Comments"), () => show(!side.classList.contains("shown")));
     toggle.classList.add("hc-toggle");
     const text = btn(tr("文字を選択", "Select text"), () => setMode("text"));
@@ -693,7 +697,7 @@ window.ConsoleHtmlComments = (() => {
         btn(tr("閉じる", "Close"), () => { if (discard()) dialog.close(); }));
     const dialog = h("dialog", { class: "hc-dialog", "aria-label": name },
       bar, editingBar, pop,
-      working, error, h("div", { class: "hc-main" }, stage, side, panel, extra));
+      error, h("div", { class: "hc-main" }, stage, side, panel, extra));
 
     function show(visible) {
       side.classList.toggle("shown", visible);
@@ -732,12 +736,14 @@ window.ConsoleHtmlComments = (() => {
           return;
         }
         box.disabled = submit.disabled = true;
-        const ok = await post(id ? "/" + id + "/replies" : "", id ? { body } : { path, anchor, body });
+        const posted = await post(id ? "/" + id + "/replies" : "", id ? { body } : { path, anchor, body });
         box.disabled = submit.disabled = false;
-        if (ok) {
+        if (posted) {
           box.value = "";
-          if (!id) cancel();
-          setBusy(true); // until the next poll says whether the turn has started
+          if (!id) {
+            cancel();
+            cards.get(posted.id)?.node.scrollIntoView({ block: "nearest" });
+          }
         }
       }
       return box;
@@ -753,15 +759,15 @@ window.ConsoleHtmlComments = (() => {
           ? tr("保存済み・AIへの送信に失敗しました", "Saved, but not delivered to AI") : "";
         highlight();
         error.textContent = "";
-        return true;
+        return comment;
       } catch (err) { error.textContent = err.message; }
     }
 
     function update(comment) {
       const { id, anchor, replies, status } = comment;
       if (!cards.has(id)) {
-        const chip = h("span", { class: "hc-chip" });
-        const history = h("div");
+        const chip = h("span", { class: "hc-chip", role: "status" });
+        const history = h("div", { class: "hc-messages" });
         const warning = h("div", { class: "hc-error", role: "alert" });
         const resolve = btn(tr("解決", "Resolve"), async () => {
           resolve.disabled = true;
@@ -779,26 +785,32 @@ window.ConsoleHtmlComments = (() => {
         cards.set(id, { node, chip, history, warning, resolve });
       }
       const card = cards.get(id);
-      if (card.comment?.status === status && card.comment.replies.length === replies.length) return false;
+      const activity = status === "needs_agent" ? comment.activity : null;
+      const same = card.comment?.status === status && card.comment.replies.length === replies.length;
+      if (same && card.comment.activity === comment.activity) return false;
       card.comment = comment;
       card.resolve.hidden = status === "resolved";
       card.chip.dataset.status = status;
-      card.chip.textContent = chipText(status);
-      card.history.replaceChildren(...replies.map(r => h("p", {},
-        h("b", { text: r.role === "agent" ? "AI" : tr("あなた", "You") }), " " + r.body)));
+      card.node.dataset.activity = activity || "";
+      card.chip.replaceChildren(chipText(status, activity));
+      if (activity === "thinking") {
+        card.chip.append(h("span", { class: "hc-working", "aria-hidden": "true" }));
+      }
+      if (same) return false; // Only the indicator changed. Preserve drafts and selections.
+      card.history.replaceChildren(...replies.map(r => {
+        const agent = r.role === "agent";
+        return h("div", { class: agent ? "hc-agent" : "hc-person" },
+          h("b", { text: agent ? "AI" : tr("あなた", "You") }), h("p", { text: r.body }));
+      }));
       return true;
     }
 
-    function chipText(status) {
-      if (status === "needs_agent" && busy) return tr("AIが作業中", "AI is working");
-      return { needs_agent: tr("AIの番", "AI's turn"), needs_person: tr("あなたの番", "Your turn"),
+    function chipText(status, activity) {
+      if (activity === "thinking") return tr("AIが考え中", "AI is thinking");
+      if (activity === "next") return tr("次にAIが考えます", "Next in line");
+      if (activity === "queued") return tr("順番待ち", "Queued");
+      return { needs_agent: tr("AIの返信待ち", "Awaiting AI reply"), needs_person: tr("あなたの番", "Your turn"),
         resolved: tr("解決済み", "Resolved") }[status];
-    }
-    function setBusy(next) {
-      if (busy === next) return;
-      busy = next;
-      working.hidden = !busy;
-      for (const card of cards.values()) if (card.comment) card.chip.textContent = chipText(card.comment.status);
     }
 
     function highlight() {
@@ -927,7 +939,6 @@ window.ConsoleHtmlComments = (() => {
       try {
         const data = await api(endpoint + "?" + new URLSearchParams({ path, since: revision }));
         if (!dialog.open || generation !== epoch) return;
-        setBusy(data.working === true);
         let changed = false;
         if (version === writes) for (const comment of data.comments) changed = update(comment) || changed;
         if (typeof data.html === "string") {

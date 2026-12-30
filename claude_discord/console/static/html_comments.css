@@ -31,19 +31,23 @@
 .hc-chip { background:var(--raise); padding:3px 9px; border-radius:12px; font-size:13px; }
 .hc-chip[data-status="needs_agent"] { color:var(--ai); }
 .hc-chip[data-status="needs_person"] { color:var(--me); }
-.hc-working:not([hidden]) {
-  display:flex; align-items:center; gap:8px; padding:6px 8px; font-size:13px; color:var(--ai);
-  border-bottom:1px solid var(--line);
-}
-.hc-working-bar {
-  position:relative; overflow:hidden; width:72px; height:4px; border-radius:2px; background:var(--raise);
-}
-.hc-working-bar::after {
+.hc-messages { display:flex; flex-direction:column; gap:10px; margin:12px 0; }
+.hc-messages > div { max-width:88%; box-sizing:border-box; padding:8px 12px; border-radius:14px; }
+.hc-messages .hc-person { align-self:flex-end; border-bottom-right-radius:3px; background:color-mix(in srgb,var(--me) 14%,var(--panel)); }
+.hc-messages .hc-agent { align-self:flex-start; border-bottom-left-radius:3px; background:var(--bg); border:1px solid var(--line); }
+.hc-messages b { display:block; font-size:12px; line-height:1.5; color:var(--ai); }
+.hc-person b { text-align:right; color:var(--me); }
+.hc-messages p { margin:2px 0 0; line-height:1.55; overflow-wrap:anywhere; }
+.hc-side article[data-activity="thinking"] { border-color:var(--ai); box-shadow:0 0 0 2px color-mix(in srgb,var(--ai) 15%,transparent); }
+.hc-side article[data-activity="next"] .hc-chip { background:color-mix(in srgb,var(--ai) 10%,var(--panel)); }
+.hc-chip { display:inline-flex; gap:8px; align-items:center; }
+.hc-working { position:relative; overflow:hidden; width:42px; height:4px; border-radius:2px; background:color-mix(in srgb,currentColor 18%,transparent); }
+.hc-working::after {
   content:""; position:absolute; inset:0 auto 0 0; width:40%; background:currentColor;
   animation:hc-working 1.2s ease-in-out infinite;
 }
 @keyframes hc-working { from { transform:translateX(-100%); } to { transform:translateX(250%); } }
-@media (prefers-reduced-motion:reduce) { .hc-working-bar::after { animation:none; width:100%; } }
+@media (prefers-reduced-motion:reduce) { .hc-working::after { animation:none; width:100%; } }
 .hc-error:not(:empty) { padding:8px; color:var(--err); }
 @media (max-width:900px) {
   .hc-bar .hc-toggle { display:inline-flex; }

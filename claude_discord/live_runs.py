@@ -25,12 +25,12 @@ import logging
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from claude_code_core.types import ImageData
 
-from . import anonymize_policy
+from . import anonymize_policy, html_activity
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,7 @@ class LiveRun:
     backend: str | None = None
     #: Whether the process was launched anonymized (ADR-0056).
     anonymized: bool = False
+    comments: list[html_activity.Delivery] = field(default_factory=list, repr=False, compare=False)
 
 
 _live: dict[int, LiveRun] = {}
@@ -56,10 +57,12 @@ _waiting: Counter[int] = Counter()
 
 def register(thread_key: int, run: LiveRun) -> None:
     _live[thread_key] = run
+    html_activity.accepted(thread_key, run.comments)
 
 
 def unregister(thread_key: int, run: LiveRun) -> None:
     """Withdraw *run*; a later run of the same conversation is left in place."""
+    html_activity.ended(run.comments)
     if _live.get(thread_key) is run:
         del _live[thread_key]
 
@@ -133,5 +136,7 @@ async def try_inject(
         return False  # Turned on since this process started: the message needs a new launch.
     accepted = bool(await inject(text, images))
     if accepted:
+        if _live.get(thread_key) is run:
+            html_activity.accepted(thread_key, run.comments)
         logger.info("Delivered a message into the running turn of %s", thread_key)
     return accepted

@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from claude_code_core import sqlite_pool
 
+from .. import html_activity
 from ..timestamps import precise_timestamp
 
 _SCHEMA = """
@@ -149,7 +150,10 @@ class HtmlCommentRepository:
             _append(db, comment_id, role, body, who, now)
             return _snapshot(db, comment_id)
 
-        return await sqlite_pool.run_transaction(self.db_path, append)
+        result = await sqlite_pool.run_transaction(self.db_path, append)
+        if result and role == "agent":
+            html_activity.finish(comment_id)
+        return result
 
     async def resolve(self, comment_id: str, who: str) -> HtmlComment | None:
         def close(db: sqlite3.Connection) -> HtmlComment | None:
@@ -159,4 +163,7 @@ class HtmlCommentRepository:
             )
             return _snapshot(db, comment_id) if updated.rowcount else None
 
-        return await sqlite_pool.run_transaction(self.db_path, close)
+        result = await sqlite_pool.run_transaction(self.db_path, close)
+        if result:
+            html_activity.finish(comment_id)
+        return result

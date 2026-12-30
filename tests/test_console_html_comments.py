@@ -560,3 +560,62 @@ async def test_start_tag_only_and_style_only(review):
     before = file.read_bytes()
     res = await client.post(EDIT, headers=WRITE, json={**base, "styles": [[0, "p{color:red}"]]})
     assert res.status == 200 and file.read_bytes() == before.replace(b"p{}", b"p{color:red}")
+
+
+async def test_comment_activity_tracks_live_delivery_not_thread_busy(review):
+    import asyncio
+
+    from claude_discord import html_activity, live_runs
+
+    client, _, _, deliver = review
+    client.api._running_thread_ids.return_value = {42}
+    gate = asyncio.Event()
+    started = asyncio.Event()
+    done = asyncio.Event()
+    tasks = []
+    live = live_runs.LiveRun(SimpleNamespace(inject_user_message=AsyncMock(return_value=True)))
+
+    async def execute():
+        await gate.wait()
+        live_runs.register(42, live)
+        started.set()
+        try:
+            await done.wait()
+        finally:
+            live_runs.unregister(42, live)
+
+    async def dispatch(*args, **kwargs):
+        if not tasks:
+            tasks.append(asyncio.create_task(execute()))
+        else:
+            assert await live_runs.try_inject(42, args[1])
+        return web.Response(status=202)
+
+    async def states():
+        data = await (await client.get(URL, params={"path": REF}, headers=AUTH)).json()
+        return [c.get("activity") for c in data["comments"]]
+
+    deliver.side_effect = dispatch
+    try:
+        one = (await (await client.post(URL, headers=WRITE, json=CREATE)).json())["comment"]
+        assert await states() == ["next"]
+        gate.set()
+        await started.wait()
+        assert await states() == ["thinking"]
+        two = (await (await client.post(URL, headers=WRITE, json=CREATE)).json())["comment"]
+        await client.post(URL, headers=WRITE, json=CREATE)
+        assert await states() == ["thinking", "next", "queued"]
+        assert not html_activity.states(43)
+        await client.post(URL + "/" + one["id"] + "/resolve", headers=WRITE)
+        assert await states() == [None, "thinking", "next"]
+        await client.api.html_comment_repo.reply(two["id"], "agent", "Done", "42")
+        assert await states() == [None, None, "thinking"]
+    finally:
+        done.set()
+        gate.set()
+        await asyncio.gather(*tasks)
+    assert await states() == [None, None, None]
+    deliver.side_effect = None
+    deliver.return_value = web.Response(status=503)
+    await client.post(URL, headers=WRITE, json=CREATE)
+    assert await states() == [None, None, None, None]

@@ -217,7 +217,7 @@ for (const engine of engines) {
   test(engine + ' pick, cancel, place and scroll to an element', async t => {
     const browser = await launchEngine(t, engine);
     const {frame, send, receive} = await openDocument(browser,
-      '<!doctype html><div style="height:1200px"></div><button id="a:b">Chart</button>');
+      '<!doctype html><div style="height:1200px"></div><button id="a:b"><script>void 0</script>Chart<style>.never{color:red}</style></button>');
     await send({action:'mode', mode:'pick'});
     await frame.press('button', 'Escape');
     await receive('cancel');
@@ -325,17 +325,45 @@ for (const engine of engines) {
     assert.equal(loads(), 3);
   });
 
-  test(engine + ' shows while the AI is working on the thread', async t => {
-    const {page, dialog, doc} = await viewer(t, engine, 1280);
-    const working = dialog.locator('.hc-working');
-    assert.equal(await working.isVisible(), false);
-    doc.working = true;
-    await working.waitFor({state:'visible', timeout:8000});
-    assert.match(await working.innerText(), /AI is working/);
-    assert.equal(await working.getAttribute('role'), 'status');
-    doc.working = false;
-    await working.waitFor({state:'hidden', timeout:8000});
-    await page.close();
+  for (const width of [390,1280]) test(engine + ' per-comment activity and speakers at '+width, async t => {
+    const {dialog, doc, page, inner} = await viewer(t, engine, width);
+    if (width===390) await dialog.getByRole('button',{name:'Comments',exact:true}).click();
+    doc.working=true;
+    const element={kind:'element',tag:'html',selector:'html:nth-of-type(1)',text:'(() => { hidden script',box:[0,0,1,1]};
+    doc.comments[0].replies.unshift({role:'person',body:'Change color'});
+    for (const activity of ['thinking','next','queued',null]) doc.comments.push({
+      id:'id-'+activity,anchor:element,status:'needs_agent',activity,replies:[{role:'person',body:'Request '+activity}]
+    });
+    const cards=dialog.locator('.hc-list article');
+    await cards.nth(4).waitFor();
+    const active=dialog.locator('article[data-activity=thinking]');
+    assert.equal(await active.count(),1);
+    assert.equal(await dialog.locator('.hc-working').count(),1);
+    assert.match(await active.innerText(),/AI is thinking/);
+    assert.match(await cards.nth(2).innerText(),/Next/);
+    assert.match(await cards.nth(3).innerText(),/Queued/);
+    assert.doesNotMatch(await dialog.innerText(),/hidden script|<html>/);
+    const person=cards.first().locator('.hc-person'), ai=cards.first().locator('.hc-agent');
+    assert.ok((await person.boundingBox()).x>(await ai.boundingBox()).x);
+    assert.notEqual(await person.evaluate(e=>getComputedStyle(e).backgroundColor),
+      await ai.evaluate(e=>getComputedStyle(e).backgroundColor));
+    assert.ok(await active.evaluate(e=>e.getAnimations({subtree:true}).length>0));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await active.evaluate(e=>e.getAnimations({subtree:true}).length),0);
+    const draft=cards.nth(2).getByPlaceholder('Reply');
+    await draft.fill('Still typing');
+    doc.comments[1].status='needs_person';
+    doc.comments[1].activity=null;
+    doc.comments[2].activity='thinking';
+    await cards.nth(2).locator('.hc-working').waitFor();
+    assert.equal(await draft.inputValue(),'Still typing');
+    assert.equal(await active.count(),1);
+    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
+    if (width===390) await dialog.getByRole('button',{name:'Comments',exact:true}).click();
+    await dialog.getByText('Pick element').click();
+    await inner.locator('p').click();
+    await dialog.locator('.hc-compose blockquote').waitFor();
+    assert.equal(await dialog.locator('.hc-compose blockquote').innerText(),'Original');
   });
 
   test(engine + ' draft replies block automatic sign-in reload until cleared or closed', async t => {

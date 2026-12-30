@@ -101,7 +101,17 @@
 
   const clamp = n => Math.max(0, Math.min(1, n));
   const scroller = () => document.scrollingElement || root;
-  const elementText = element => clip(element.textContent.trim(), 200);
+  function elementText(element) {
+    if (element === root || element === document.body) return "";
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let value = "";
+    for (let node; (node = walker.nextNode());) {
+      if (node.parentElement.closest("script,style,noscript,template")) continue;
+      value += value ? node.data : node.data.trimStart();
+      if (value.length >= 400) break;
+    }
+    return clip(value.trim(), 200);
+  }
   function pick(element) {
     const selector = selectorFor(element), tag = element.localName;
     if (selector.length > 500 || tag.length > 32) return;
@@ -120,7 +130,7 @@
       const element = document.querySelector(selector);
       const candidate = element?.localName === tag && element !== layer ? element : null;
       // An inserted sibling can silently redirect a positional selector.
-      if (!text || !selector.includes(':nth-of-type(') ||
+      if (candidate === root || candidate === document.body || !text || !selector.includes(':nth-of-type(') ||
           (candidate && elementText(candidate) === text)) return candidate;
       let match = null;
       for (const node of document.getElementsByTagName(tag)) {

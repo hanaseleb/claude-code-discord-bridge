@@ -18,6 +18,7 @@ from urllib.parse import unquote
 
 from aiohttp import web
 
+from .. import html_activity
 from ..database.html_comment_repo import HtmlCommentRepository
 from ..html_comment import (
     HtmlCommentError,
@@ -375,12 +376,19 @@ class HtmlCommentRoutes:
             except OSError:
                 return error_response("Unknown file", 404)
             comments = await repo.list_for_path(path)
+            activity = html_activity.states(thread_id)
+            rows = []
+            for comment in comments:
+                row = comment.to_json()
+                if comment.status == "needs_agent" and comment.id in activity:
+                    row["activity"] = activity[comment.id]
+                rows.append(row)
             working = thread_id in set(self.server.api._running_thread_ids())
             return web.json_response(
                 {
                     **result,
                     "thread": f"t{thread_id}",
-                    "comments": [c.to_json() for c in comments],
+                    "comments": rows,
                     "working": working,
                 }
             )
@@ -399,11 +407,15 @@ class HtmlCommentRoutes:
         response: dict[str, Any] = {"comment": comment.to_json()}
         message = comment_message(comment, file, "replied" if comment_id else "created")
         try:
-            sent = await self.server._deliver(f"t{thread_id}", message, who, metered=True)
+            with html_activity.delivering(thread_id, comment.id):
+                sent = await self.server._deliver(f"t{thread_id}", message, who, metered=True)
             failed = sent.status >= 400
         except Exception:
             logger.exception("Failed to deliver HTML comment %s", comment.id)
             failed = True
         if failed:
+            html_activity.finish(comment.id)
             response["delivery"] = "failed"
+        elif state := html_activity.states(thread_id).get(comment.id):
+            response["comment"]["activity"] = state
         return web.json_response(response, status=200 if comment_id else 201)
