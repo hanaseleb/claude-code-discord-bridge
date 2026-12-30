@@ -17,7 +17,6 @@ import logging
 
 import discord
 
-from . import discord_names
 from .thread_marker import set_outcome_thread_name, thread_outcome
 
 logger = logging.getLogger(__name__)
@@ -35,6 +34,8 @@ async def apply_thread_outcome(thread: object, outcome: str | None) -> None:
 
 async def _rename(thread: discord.Thread, outcome: str | None) -> Exception | None:
     """Apply *outcome* to the title as it is now; return the failure, if any."""
+    from . import discord_names
+
     current = thread.name if isinstance(thread.name, str) else ""
     if not current:
         return None  # nothing to prefix; a nameless thread is not ours to title
@@ -42,7 +43,9 @@ async def _rename(thread: discord.Thread, outcome: str | None) -> Exception | No
     if renamed == current.strip():
         return None
     try:
-        await discord_names.edit(thread, lambda name: set_outcome_thread_name(name, outcome))
+        await discord_names.edit(
+            thread, lambda name: set_outcome_thread_name(name, _wanted.get(thread.id, outcome))
+        )
     except discord.NotFound as exc:  # thread deleted since the turn ended; nothing to title
         logger.info("Thread %d is gone; skipping outcome %r", thread.id, outcome)
         return exc
