@@ -62,8 +62,7 @@ runBrowser(async browser => {
     // fit first, then actual size or bigger, scrollable; Escape returns to the same card.
     await page.locator('.review-image').click();
     await page.locator('.review-zoom').waitFor();
-    await page.waitForFunction(() => document.querySelector('.review-zoom-img')?.complete);
-    // The image can be complete before the load handler sets the initial fit.
+    // Fitted to the screen once the image's load event has run, which can follow "complete".
     await page.locator('.review-zoom-stage.is-fit').waitFor();
     const natural = await page.evaluate(() => document.querySelector('.review-zoom-img').naturalWidth);
     await page.locator('.review-zoom-in').click(); await page.locator('.review-zoom-in').click();

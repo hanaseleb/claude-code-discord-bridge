@@ -21,6 +21,7 @@ const I18N = {
     freeze_list: "🔄 List updates: on", thaw_list: "⏸ List updates: paused",
     paused: "paused", pause_hint: "Stop this turn now and mark the thread paused; Resume carries on",
     stop_hint: "Stop this turn now", resume_hint: "Ask the agent to carry on from where it was paused",
+    list_paused: "List updates paused", list_pending: "List updates paused. Updates waiting.",
     first_hint: "Start this one before the others waiting", later_hint: "Let the others waiting go first",
     paused_toast: "Paused", stopping: "Stopping…", resumed_toast: "Resumed",
     stop_transcript_not_saved: "The stop was accepted, but its transcript note was not saved. Check the bot log.",
@@ -82,6 +83,7 @@ const I18N = {
     freeze_list: "🔄 一覧の自動更新: オン", thaw_list: "⏸ 一覧の自動更新: 停止中",
     paused: "一時停止中", pause_hint: "いまのターンを止めて一時停止の印を付けます。「再開」で続きから",
     stop_hint: "いまのターンを止めます", resume_hint: "止めたところから続けるようエージェントに頼みます",
+    list_paused: "一覧の自動更新を停止中", list_pending: "一覧の自動更新を停止中。未反映の更新があります。",
     first_hint: "待っているほかのスレッドより先に始めます", later_hint: "待っているほかのスレッドを先にします",
     paused_toast: "一時停止しました", stopping: "停止中…", resumed_toast: "再開しました",
     stop_transcript_not_saved: "停止は受け付けられましたが、履歴メモを保存できませんでした。ボットログを確認してください。",
@@ -306,19 +308,27 @@ function syncBoardScope() {
   state.scopeQueued = true;
   setTimeout(() => { state.scopeQueued = false; refresh(); }, 0);
 }
-// Pause only background board requests. Explicit edits and thread messages still work.
-let listPaused = false;
-function syncUpdates() {
+// This tab only. Keep checking the board signature until a change is waiting.
+// Never advance the signature for rows we have not shown.
+let listPaused = false, listPending = false;
+function syncListUpdates() {
   $("list-updates").textContent = listPaused ? T.thaw_list : T.freeze_list;
   $("list-updates").classList.toggle("paused", listPaused);
   // Settings may be folded: keep a paused list visible on its toggle.
   const mark = document.querySelector(".nav-settings-paused");
   if (mark) mark.textContent = listPaused ? "⏸" : "";
+  const notice = $("list-notice");
+  notice.hidden = !listPaused;
+  notice.textContent = listPaused ? (listPending ? T.list_pending : T.list_paused) : "";
 }
-function backgroundRefresh() {
+async function backgroundRefresh() {
   if (!listPaused) return refresh(true);
+  await Promise.all([
+    state.byId.get(state.open)?.thread_id && loadMessages(state.open),
+    !listPending && refresh(true),
+  ]);
 }
-// Do not stack up requests while a slow server has not answered.
+// The timer's refresh. Polling on while a slow server has not answered only adds work to it.
 let pollStarted = 0;
 async function pollBoard() {
   if (pollStarted && Date.now() - pollStarted < POLL_GIVE_UP_MS) return;
@@ -346,7 +356,15 @@ async function refresh(background = false) {
     const heldPages = window.ConsoleBoards.pages();
     const data = await api(boardPath(allDone));
     // Requests overlap: an answer older than the list on screen would undo it.
-    if (mine < boardShown || (background === true && listPaused)) return;
+    if (mine < boardShown) return;
+    if (background === true && listPaused) {
+      if (!data?.unchanged && (data?.delta || Array.isArray(data?.items)) &&
+          (!data.sig || data.sig !== state.boardSig)) {
+        listPending = true;
+        syncListUpdates();
+      }
+      return;
+    }
     boardShown = mine;
     if (data?.pages) data.pages = window.ConsoleBoards.withKept(data.pages, heldPages);
     if (data?.delta) {
@@ -378,6 +396,8 @@ async function refresh(background = false) {
       return refresh(background);
     }
     // Set with the list it describes: a late "unchanged" must not put an older one back.
+    $("list-updates").disabled = false;
+    if (listPending) { listPending = false; syncListUpdates(); }
     state.boardSig = data.sig || null;
     state.serverCount = data.items.length;
     state.renderedAt = Date.now();
@@ -1762,9 +1782,11 @@ function move(delta) {
   let i = rows.findIndex((r) => r.item.id === state.selected);
   i = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + delta));
   if (chronologicalView() && i >= recentLimit) recentLimit = i + RECENT_BATCH;
+  const fromTitle = document.activeElement.matches("#list button.title");
   state.selected = rows[i].item.id;
   if (state.open) openItem(state.selected);
   else { renderList(); revealSelection(); }
+  if (fromTitle) $("list").querySelector(".row.sel button.title")?.focus();
 }
 function showLogin() {
   window.ConsoleTiming?.skip();
@@ -1794,8 +1816,8 @@ function setLanguage(language) {
   T = I18N[LANG];
   localStorage.setItem("lang", LANG);
   document.documentElement.lang = LANG;
+  syncListUpdates();
   syncLangToggle();
-  syncUpdates();
   const url = new URL(location.href);
   url.searchParams.set("lang", LANG);
   history.replaceState(null, "", url);
@@ -1812,27 +1834,24 @@ function setLanguage(language) {
   window.dispatchEvent(new Event("console-language-change"));
   refresh();
 }
-function syncLangToggle() {
-  for (const b of $("lang-toggle").children) b.setAttribute("aria-pressed", String(b.dataset.lang === LANG));
-}
 function singleKeyDisabled(event) {
   return event.key.length === 1 && !$("single-key").checked;
 }
 function toggleMenu(event) {
   const open = $("nav").classList.toggle("open");
-  // Pause stays first for the keyboard while Settings is open; folded, the first view takes its place.
-  if (open && event.detail === 0) ($("list-updates").offsetParent ? $("list-updates") : $("nav-views").querySelector("button"))?.focus();
+  if (open && event.detail === 0) {
+    // Not the language toggle: a second Enter would switch the language.
+    [...$("nav").querySelectorAll("button:enabled:not([data-lang])")].find(button => button.getClientRects().length)?.focus();
+  }
+}
+function syncLangToggle() {
+  for (const b of $("lang-toggle").children) b.setAttribute("aria-pressed", String(b.dataset.lang === LANG));
 }
 function wire() {
   $("single-key").checked = localStorage.getItem("singleKey") !== "off";
   $("single-key").onchange = (event) => {
     state.pendingG = false;
     localStorage.setItem("singleKey", event.target.checked ? "on" : "off");
-  };
-  $("list-updates").onclick = () => {
-    listPaused = !listPaused;
-    syncUpdates();
-    if (!listPaused) { state.boardSig = ""; refresh(); }
   };
   window.ConsoleQuickAsk.wire();
   $("social-settings").onclick = $("social-edit").onclick = window.ConsoleSocial.edit;
@@ -1841,11 +1860,17 @@ function wire() {
     await window.ConsoleSocial.load();
     if (e.target.checked && !window.ConsoleSocial.targets().length) window.ConsoleSocial.edit();
   };
+  syncListUpdates();
+  $("list-updates").onclick = () => {
+    listPaused = !listPaused;
+    listPending = false;
+    syncListUpdates();
+    if (!listPaused) { state.boardSig = ""; refresh(); }
+  };
   window.ConsoleSocial.migrate();
-  syncUpdates();
+  syncKeyHelp();
   syncLangToggle();
   $("lang-toggle").onclick = e => setLanguage(e.target.closest("button")?.dataset.lang);
-  syncKeyHelp();
   $("filter").placeholder = T.filter;
   window.ConsoleSearch?.wire();
   window.ConsoleFinder?.wire();
@@ -1944,7 +1969,10 @@ function wire() {
   document.addEventListener("visibilitychange", () => {
     clearInterval(timer);
     // Coming back always redraws, so the item on screen is marked read again.
-    if (!document.hidden) { state.boardSig = ""; backgroundRefresh(); }
+    if (!document.hidden) {
+      if (!listPaused) state.boardSig = "";
+      backgroundRefresh();
+    }
     timer = setInterval(pollBoard, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
   });
 }
@@ -1952,7 +1980,10 @@ function wire() {
 // Unsent replies of every item, not only the open one, survive a sign-in reload (net.js).
 window.ConsoleNet.keep("reply-drafts", () => (Object.keys(state.drafts).length ? state.drafts : null),
   (saved) => { for (const [k, v] of Object.entries(saved || {})) if (typeof v === "string" && !state.drafts[k]) state.drafts[k] = v; });
-window.addEventListener("console:reconnected", () => { state.boardSig = ""; backgroundRefresh(); });
+window.addEventListener("console:reconnected", () => {
+  if (!listPaused) state.boardSig = "";
+  backgroundRefresh();
+});
 readHash();
 wire();
 window.ConsoleLinks.wire();

@@ -30,6 +30,10 @@ The conversation keeps its composer at the bottom while earlier messages scroll 
 Its height follows the visible viewport when the software keyboard opens. Long drafts scroll
 inside the input, leaving room to read the conversation.
 
+On screens 700 pixels wide or narrower, 📎, 🌙, 📄 and **Send** form a 2×2 block to the right of the
+reply box. If the screen is also 500 pixels tall or less, such as a small phone in landscape, they
+stay in a single row without 📄.
+
 The header keeps Back, Menu, a one-tap Stop while running, and **•••**. Open **•••** for
 completion, AI settings, links, pinning and task details. Child-task summaries and live activity
 start collapsed on mobile; tap their headings to expand them. Replying directly to a child
@@ -41,6 +45,9 @@ Swipes stand in for the header buttons. In a conversation or a note, swipe right
 or orange band naming the action, and acts only when let go past a third of its width; short
 of that it springs back. Swipe right outside the rows to open Menu and left to close it. Text
 fields, the note editor and sideways-scrolling code blocks keep their own drags.
+
+Menu also closes with the ✕ at its top, or with a tap on the dimmed area beside it. That tap only
+closes the menu; it does not open the thread underneath.
 
 On screens 900 pixels wide or narrower, Focus folds its controls so the work itself stays in view:
 
@@ -59,18 +66,17 @@ Desktop controls retain their existing layout.
 
 ## Views
 
-Choose **List updates** under **Settings** in the menu to read a list without a background
-refresh moving the rows. This affects only the current tab. Agents keep working, and you can
-still open threads, change filters and make edits. These actions can update the list. Board
-notifications in this tab can be delayed while polling is paused; the Settings entry shows ⏸ while folded. Choosing it again
-fetches the current list immediately. Reloading the tab also resumes updates.
-
 Use Tab to reach a thread title, its bulk selection checkbox or its other actions separately.
 Enter opens the focused title. On desktop, focus a column divider and press Left or Right
 to change the width. Up and Down resize the reply box when its top edge has focus.
-To avoid triggering actions with letters or numbers, clear **Single-key shortcuts** under
-**Settings** in the menu. The browser remembers this setting. Tab, Enter, Escape, arrow keys
+To avoid triggering actions with letters or numbers, clear **Single-key shortcuts** at
+the bottom of the menu. The browser remembers this setting. Tab, Enter, Escape, arrow keys
 and shortcuts with modifier keys still work.
+
+To change the Console language, use the **JA | EN** toggle beside the name at the top of the menu.
+The current language is filled in. Switching does not reload the page, and text you are writing
+stays in place. The browser remembers your choice; until you make one, the Console uses Japanese
+if it is among the browser's languages and English otherwise.
 
 | View | Shows |
 |---|---|
@@ -119,6 +125,17 @@ on the row (amber from 70%, red from 90%), used / window tokens in the detail he
 thread close to compaction is visible before it happens. It is shown at every level, whether the
 AI details (below) are folded or open.
 
+### Pause list updates
+
+Choose **Pause list updates** at the top of the menu to keep incoming changes from
+reordering the list. A notice above the list tells you when changes are waiting.
+
+- The open conversation still receives messages.
+- This tab's chimes and desktop notifications for new work wait until the list refreshes.
+- Your own edits and changes of view can refresh the list. It stays paused afterwards.
+- **Resume list updates** fetches the current list immediately.
+- Pausing is off by default, affects only this tab and ends on reload.
+
 ### Kanban layout (development preview)
 
 Turn on **🧪 Development preview → Kanban** to add a **List / Kanban** switch above the work
@@ -156,10 +173,11 @@ the variable the switch does not appear. See [Edit draw.io diagrams in the Conso
 
 ### Fluent 2 appearance (development preview)
 
-Turn on **Development preview → Fluent 2 appearance** to try a dark neutral palette,
-Fluent corner radii and monochrome icons. A bar marks the selected row, an underline marks
+Turn on **🧪 Development preview → Fluent 2 appearance** to try a dark neutral palette,
+Fluent corner radii and outlined badges. A bar marks the selected row, an underline marks
 active filters and italics indicate AI guesses. The layout stays the same. The switch is
-off by default. Its setting is saved on the server and takes effect without a reload.
+off by default. The setting applies to everyone on the server. The tab where you change it updates
+at once; other open tabs update when they are reloaded or open **🧪 Development preview**.
 
 ### Compact phone header (development preview)
 
@@ -789,8 +807,9 @@ until you leave that list or clear the explicit filter.
 
 `j`/`k` move, `Enter` opens, `Esc` closes, `e` done, `1`–`4` priority P0–P3, `s` snooze until
 tomorrow 09:00, `c` write down work (the first line is the title, further lines become a note; `Ctrl+Enter` adds it — in every text box `Enter` is a newline and `Ctrl+Enter` sends), `r` reply, `/` filter, `h` hide/show done, `p` pin, `g` then `f`/`i`/`c`/`a`/`u`/`t`/`w`/`d` switches
-view, `?` help. URLs carry the view and the open item (`/#me/t1234`), so a link can point at a
-single item.
+view, `?` help. Clearing **Single-key shortcuts** in the menu turns off the letter, number, `/`
+and `?` keys (see [Views](#views)). URLs carry the view and the open item (`/#me/t1234`), so a
+link can point at a single item.
 
 ## Automation AI
 
@@ -1094,6 +1113,9 @@ For a terminal UI or a script: `Authorization: Bearer <token>`. It is one shared
 multi-factor, so leave it unset unless something needs it. With a token set, the sign-in screen
 also offers **Use a token instead**.
 
+The relay removes this variable from the environment of the agents it starts, so a command an
+agent runs cannot read the token from there. Run scripts that need it outside a conversation.
+
 ### Test menu navigation with local data
 
 Run `node --test tests/console_menu.browser.cjs` with Node 22+, Playwright and Chromium.
@@ -1118,8 +1140,9 @@ By default it uses one fictional conversation. On a trusted checkout you can set
 - `sessions` reads up to 100 recent sessions (plus live ones) from the loopback
   `CCDB_API_URL`. It approximates the Running / waiting and Idle lists from session state.
 - `board` reads the actual board once using the existing `CCDB_CONSOLE_PORT` and
-  `CCDB_CONSOLE_TOKEN` on loopback. The token has full Console privileges. Keep it
-  out of command lines and logs. Leave token login off if you do not already use it.
+  `CCDB_CONSOLE_TOKEN` on loopback. Run it from your own shell: agents do not receive
+  the token. The token has full Console privileges. Keep it out of command lines and logs.
+  Leave token login off if you do not already use it.
 
 The test serves this checkout's assets and the in-memory snapshot to an offline
 browser. No listener is opened, no browser requests go to the relay, and the test

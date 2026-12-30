@@ -22,7 +22,7 @@
   --brand-hover: #105a9a;
   --me: #ffd280;
   --ai: #8bdf92;
-  --err: #ffa9ac;
+  --err: #ffb8bb;
   --p0: var(--err);
   --p1: var(--me);
   --p2: var(--accent);
@@ -34,20 +34,23 @@
   --radius: var(--borderRadiusMedium);
   --stroke: 1px;
   --indicator: 2px;
-  --focus: var(--indicator) solid var(--text);
-  --selected: #2b2b2b;
+  --focus: 3px solid var(--text);
+  --selected: #263647;
   --target: 24px;
   line-height: 1.5;
 }
+.preview-fluent :is(input, textarea, select, button, summary, .btn, [role=button]) { --line: var(--control); }
 .preview-fluent body, .preview-fluent .family-tasks, .preview-fluent .family-tasks * { line-height: 1.5; }
 .preview-fluent *, .preview-fluent *::before, .preview-fluent *::after {
   box-shadow: none !important;
 }
+/* The dimmed area beside the open phone menu is a shadow too (app.css). */
+@media (max-width: 900px) { .preview-fluent .nav.open { box-shadow: 0 0 0 100vmax rgb(0 0 0 / .5) !important; } }
 /* Fluent medium controls and cards, small outlined labels, and dialog surfaces.
    Keep the circular shape for switches and status dots, not filter buttons. */
 .preview-fluent :where(button, .btn, input, select, textarea, .chip, .guide-card, .family-task,
   .msg:not(.activity), .thread-group, .pb-card, .u-be, .live, .toast, .dp-warn, .sit-member,
-  .sit-ask, .place-menu, .auto-routines article, .embed, .md pre, .md code) {
+  .sit-ask, .place-menu, .lang-toggle, .auto-routines article, .embed, .md pre, .md code) {
   border-radius: var(--borderRadiusMedium) !important;
 }
 .preview-fluent :is(.pri, .tag, .selection-label, .family-role, .focus-rest-count,
@@ -57,6 +60,7 @@
 .preview-fluent :is(dialog, .switch-shell, .about-dialog, .social-dialog, .cl-dialog) {
   border-radius: var(--borderRadiusXLarge) !important;
 }
+.preview-fluent .lang-toggle button { border-radius: 0 !important; }
 .preview-fluent :is(.switch-toggle, .switch-knob, input[type=radio]),
 .preview-fluent .row.fresh .title::before {
   border-radius: var(--borderRadiusCircular) !important;
@@ -92,10 +96,10 @@
 .preview-fluent .switch-toggle.on { background: var(--brand); color: var(--text); }
 .preview-fluent .dp-warn { border: var(--stroke) solid var(--me); background: transparent; }
 .preview-fluent :is(.sec-detail, .sec-controls-below) { border-color: var(--line); border-top-style: solid; }
-/* Split by specificity: one :is() with an id in it outranked every .btn rule below and the goal
-   page's highlighted action, which kept its dark text on this dark fill. */
+/* #capture-input stays out of :is(): its id would outrank the button variants below
+   and the goal page's highlighted action, which kept its dark text on this dark fill. */
 .preview-fluent :is(.btn, .filter, select), .preview-fluent :is(.reply textarea, .detail input[type=text]),
-.preview-fluent :is(.capture #capture-input, #capture-goal) {
+.preview-fluent .capture #capture-input, .preview-fluent #capture-goal {
   background: var(--panel); border: var(--stroke) solid var(--control);
 }
 .preview-fluent .btn:hover { background: var(--raise); border-color: var(--dim); }
@@ -108,7 +112,7 @@
 }
 .preview-fluent .row:not(.sel):hover { background: var(--panel); }
 .preview-fluent .thread-group .row.bulk-selected, .preview-fluent .row.bulk-selected {
-  background: var(--selected); border-left-color: var(--accent);
+  background: var(--raise); border-left-color: transparent;
 }
 .preview-fluent .row.sel, .preview-fluent .row.pinned.sel, .preview-fluent .row.fresh.sel, .preview-fluent .thread-group .row.sel.bulk-selected,
 .preview-fluent .row.bulk-selected.sel, .preview-fluent .family-task.current {

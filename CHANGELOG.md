@@ -1,6 +1,6 @@
 # Changelog
 
-Last updated: 2026-12-29
+Last updated: 2026-12-27
 
 All notable changes to this project will be documented in this file.
 
@@ -11,12 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Fluent 2 appearance** (#2660) is an optional development preview in the Console.
-  Try Fluent corner radii, monochrome icons and higher contrast, or switch back without reloading.
-- **[HTML comments](docs/html-comments.md)** in the Console let you select text or a chart
-  in an agent's HTML file, request a change and follow replies and revisions in place.
-  Enable **Development preview → HTML comments** to use the scripted view.
-
+- **Pause list updates**, at the top of the Console's menu, keeps the list from reordering while you
+  read it. A notice says when changes are waiting, and the open conversation still receives messages.
+  It is off by default and applies to one tab until it is reloaded.
+  Contributed by @hanaseleb (#2681, #2659).
+- **Fluent 2 appearance** (development preview) gives the Console a neutral dark palette, consistent
+  corners and clearer selection. It is off by default and applies to everyone on the server.
+  Contributed by @hanaseleb (#2705, #2701).
 - **Tell the AI what to do with a Workspace task, from its row**: each task under **From Ebi
   Workspace** in Focus has **🤖 Tell the AI**. Write a line such as "this is not my job, take it off
   my list", attach files if needed, and the AI updates the notes or asks back. You stay in the list,
@@ -29,30 +30,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The Console language is switched at the top of the menu.** A **JA | EN** toggle beside the name
+  shows the current language and replaces the selector at the bottom, which was out of sight on a
+  phone. Contributed by @hanaseleb (#2711, #2708).
+- **The reply buttons on a phone sit together on the right**: 📎 🌙 📄 and **Send** form a 2×2 block
+  beside the text box, and 📄 is now available there. The box is wider (210 to 258 px on a 390 px
+  phone), and **Send** keeps its size while sending. A phone in landscape keeps the single row.
+  Contributed by @hanaseleb (#2688, #2669).
 - **Ask AI is no longer repeated in an open thread's header** (development preview): the
   thread already has its own reply box, so the second button only took room beside the title.
   **Ask AI** stays in the list header and on **Alt+Q**. Contributed by @hanaseleb (#2668, #2671).
 
 ### Fixed
 
-- **A decision card's own buttons work while its note field has the focus.** In Safari, tapping
-  **✏️ Another answer**, a choice marked ✎ or **More ▾** after typing in (or just tapping) the
-  card's note field showed nothing: the card was kept as it was to protect the field being typed in.
-  The tap now releases that field first, and the note's text stays.
+- **An anonymized conversation counts a known person once in an approval line.** When the detector
+  reported `決裁は` together with a name the table already had, the whole phrase got an alias of its
+  own, so the model saw one more person. The name now keeps its alias and `決裁は` stays readable.
+  Contributed by @ivan-magda (#2734, #2598).
 - **The Console bearer token no longer reaches the agents.** A relay with `CCDB_CONSOLE_TOKEN` set
   passed it on in the environment of every CLI it started, so an agent could act in the Console as
   a signed-in person. It is now removed like the relay's other credentials.
 - **Console text, control borders and keyboard focus rings are easier to see** on the dark
   background: text now has a contrast of at least 7:1 and control borders at least 3:1 in the
-  checked screens. CI checks this in a browser. Contributed by @hanaseleb (#2678, #2675).
-- The Console gives thread titles and row actions separate keyboard controls, names status
-  icons for screen readers, and makes text, input borders and keyboard focus easier to see.
-  Phone controls have larger tap targets. **Pause list updates** in the menu keeps incoming
-  changes from moving the list while you read (#2659).
-
+  checked screens. CI checks the text contrast in a browser. Contributed by @hanaseleb (#2678, #2675).
+- The Claude Code hooks in this repository work in any checkout. They contained the path of one
+  machine, and the formatter never received the edited file (#2371).
 - **A thread keeps its project when one shell line holds several commands**: a line such as
   `git add 02_Contexts/A/B; sed -n 3p 02_Contexts/A/B/log.md` was read as one long folder name, so
   the thread was filed under the parent context `A` instead of the project `A/B`.
+- **The Console's list works with the keyboard and a screen reader**: each thread title, checkbox
+  and fold arrow is its own control, and thread status, **Stop** and the pane dividers have names
+  and values. `j`, `k` and Enter work as before; **Single-key shortcuts** in the menu turns the
+  one-letter keys off. Contributed by @hanaseleb (#2679, #2676).
 - **Check connection** on the Ebi Workspace page connects a Workspace you set up after the Console
   started, without a restart. When it cannot connect, it says why and which setting to fix. It
   used to do nothing until the next restart (#2368).
@@ -62,9 +71,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Console stays quick when many conversations are related.** Deciding whether one is anonymized
   looked at its relatives again for every path that leads to them, thousands of times when several
   conversations share a session; each is now looked at once (#2648).
+- **Buttons, checkboxes and fields in the Console are easier to hit**: at least 24 px on a computer
+  and 44 px on a phone. Mostly the space around them grew, so list rows are a little taller.
+  Contributed by @hanaseleb (#2680, #2677).
 - `ccdb start` without a `.env` file now also shows how to start only the Console
   (`ccdb start --mode console`), which needs no `.env`. A missing `--env` file is reported as a
   wrong path (#2369).
+- **The menu on a phone can be closed**: it has a ✕ button, and a tap on the dimmed area beside it
+  closes it instead of opening the thread underneath. Contributed by @hanaseleb (#2690, #2689).
 - **The capture row on a phone**: the 🛡️ anonymize button under the capture box is now an icon
   (its name stays in the tooltip and for screen readers), and the options beside the buttons
   never get narrower than their widest label. On a 390 px phone the 📎 button used to cover
