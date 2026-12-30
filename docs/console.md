@@ -69,8 +69,8 @@ Desktop controls retain their existing layout.
 Use Tab to reach a thread title, its bulk selection checkbox or its other actions separately.
 Enter opens the focused title. On desktop, focus a column divider and press Left or Right
 to change the width. Up and Down resize the reply box when its top edge has focus.
-To avoid triggering actions with letters or numbers, clear **Single-key shortcuts** at
-the bottom of the menu. The browser remembers this setting. Tab, Enter, Escape, arrow keys
+To avoid triggering actions with letters or numbers, clear **Single-key shortcuts** under
+**⚙️ Settings** in the menu. The browser remembers this setting. Tab, Enter, Escape, arrow keys
 and shortcuts with modifier keys still work.
 
 To change the Console language, use the **JA | EN** toggle beside the name at the top of the menu.
@@ -127,13 +127,13 @@ AI details (below) are folded or open.
 
 ### Pause list updates
 
-Choose **Pause list updates** at the top of the menu to keep incoming changes from
-reordering the list. A notice above the list tells you when changes are waiting.
+Choose **🔄 List updates: on** under **⚙️ Settings** in the menu to keep incoming changes from
+reordering the list. While paused it reads **⏸ List updates: paused**, and the folded Settings entry shows ⏸. A notice above the list tells you when changes are waiting.
 
 - The open conversation still receives messages.
 - This tab's chimes and desktop notifications for new work wait until the list refreshes.
 - Your own edits and changes of view can refresh the list. It stays paused afterwards.
-- **Resume list updates** fetches the current list immediately.
+- Choosing it again fetches the current list immediately.
 - Pausing is off by default, affects only this tab and ends on reload.
 
 ### Kanban layout (development preview)
@@ -174,7 +174,7 @@ the variable the switch does not appear. See [Edit draw.io diagrams in the Conso
 ### Fluent 2 appearance (development preview)
 
 Turn on **🧪 Development preview → Fluent 2 appearance** to try a dark neutral palette,
-Fluent corner radii and outlined badges. A bar marks the selected row, an underline marks
+Fluent corner radii, monochrome icons and outlined badges. A bar marks the selected row, an underline marks
 active filters and italics indicate AI guesses. The layout stays the same. The switch is
 off by default. The setting applies to everyone on the server. The tab where you change it updates
 at once; other open tabs update when they are reloaded or open **🧪 Development preview**.
