@@ -199,4 +199,9 @@
     content: ""; display: inline-block; width: 1em; height: 1em;
     background: currentColor; mask: var(--fluent-search) center / contain no-repeat;
   }
+  /* The same robot the conversation puts beside AI messages. */
+  .preview-fluent.phone-compact .list-head .qa-launch::before {
+    content: ""; display: inline-block; width: 1.3em; height: 1.3em; /* the bot sits small in its 20px box */
+    background: currentColor; mask: var(--fluent-bot) center / contain no-repeat;
+  }
 }
