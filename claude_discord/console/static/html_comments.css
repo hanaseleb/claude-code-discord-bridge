@@ -60,6 +60,10 @@
 .hc-tools .btn { min-width:36px; }
 .hc-tools .btn:last-child { color:var(--err); }
 .hc-edit [role=status] { font-size:13px; }
+.hc-source code {
+  display:block; margin:8px 0; color:var(--accent); font:14px/1.5 monospace;
+  white-space:pre-wrap; overflow-wrap:anywhere; max-height:6em; overflow:auto;
+}
 .hc-source textarea { box-sizing:border-box; font:16px/1.5 monospace; color:var(--text); }
 @media (max-width:900px) {
   .hc-side.hc-source { inset:auto 0 0; width:100%; max-height:70%; box-sizing:border-box; border-radius:16px 16px 0 0; box-shadow:0 -5px 24px #0002; }

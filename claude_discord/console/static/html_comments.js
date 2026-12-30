@@ -342,11 +342,12 @@ window.ConsoleHtmlComments = (() => {
       btn(tr("複製","Duplicate"),()=>change("duplicate")),markup,add,
       btn(tr("削除","Delete"),()=>change("remove")));
     const hint = h("span",{role:"status"});
+    const opening = h("code"), closing = h("code");
     const box = h("textarea",{"data-ephemeral":"",spellcheck:"false",rows:12,
-      "aria-label":tr("選択要素のHTMLを直接編集","Selected element HTML")});
+      "aria-label":tr("タグの内側のHTMLを編集","Edit HTML between the tags")});
     const apply = btn(tr("適用","Apply"),applyHTML);
     const panel = h("div",{class:"hc-side hc-source",hidden:true},
-      h("strong",{text:box.getAttribute("aria-label")}),box,
+      h("strong",{text:box.getAttribute("aria-label")}),opening,box,closing,
       h("div",{class:"hc-actions"},btn(tr("キャンセル","Cancel"),()=>{
         box.value = original;
         error.textContent = "";
@@ -383,6 +384,8 @@ window.ConsoleHtmlComments = (() => {
       selected = node;
       tools.hidden = !node;
       panel.hidden = !node?.closing;
+      opening.textContent = node?.opening || "";
+      closing.textContent = node?.closing || "";
       box.value = node ? model.render(node.parts) : "";
       original = box.value;
       controls();

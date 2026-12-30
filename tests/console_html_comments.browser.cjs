@@ -434,10 +434,8 @@ for (const engine of engines) {
   });
 }
 
-for (const engine of engines) for (const width of [1280, 390]) test(engine + ' source edit, structural tools and undo at ' + width, async t => {
+async function editViewer(t, engine, width, raw) {
   const {page, dialog, inner, doc} = await viewer(t, engine, width);
-  let raw = '<section><p>Original</p>\r\n<p>Second</p></section><script>document.body.insertAdjacentHTML("beforeend","<i>dynamic</i>")</script>';
-  const original = raw;
   const source = (op, patches = []) => execFileSync(existsSync(python) ? python : 'python3', ['-c', `
 import sys,json
 from pathlib import Path
@@ -463,6 +461,31 @@ if op=="patch": sys.stdout.buffer.write(src.patch(patches))
   });
   await page.route('**/html-comments/view?*',route => route.fulfill({headers:frameHeaders,
     body:route.request().url().includes('edit=1') ? source('view') : inject(raw)}));
+  return {dialog, inner, saved:()=>raw};
+}
+
+for (const engine of engines) for (const width of [1280, 390]) test(engine + ' shows original tags around editable content at ' + width, async t => {
+  const opening = '<p class="lead" data-note="&lt;notice&gt;">';
+  const {dialog, inner} = await editViewer(t, engine, width, '<section>'+opening+'Text only</p></section>');
+  const click = name => dialog.getByRole('button',{name,exact:true}).click();
+  await click('Edit');
+  await inner.getByText('Text only').click();
+  await click('HTML');
+  const panel = dialog.locator('.hc-source');
+  assert.deepEqual(await panel.locator('code').allTextContents(), [opening, '</p>']);
+  assert.equal(await panel.locator('textarea').inputValue(), 'Text only');
+  assert.ok(await panel.locator('code').evaluateAll(tags => tags.every(tag => !tag.isContentEditable)));
+  assert.ok(await panel.evaluate(el => {
+    const [start,end] = el.querySelectorAll('code');
+    const box = el.querySelector('textarea').getBoundingClientRect();
+    return start.getBoundingClientRect().bottom <= box.top &&
+      end.getBoundingClientRect().top >= box.bottom && el.scrollWidth <= el.clientWidth;
+  }));
+});
+
+for (const engine of engines) for (const width of [1280, 390]) test(engine + ' source edit, structural tools and undo at ' + width, async t => {
+  const original = '<section><p>Original</p>\r\n<p>Second</p></section><script>document.body.insertAdjacentHTML("beforeend","<i>dynamic</i>")</script>';
+  const {dialog, inner, saved} = await editViewer(t, engine, width, original);
   const click = name => dialog.getByRole('button',{name,exact:true}).click();
   await click('Edit');
   await inner.locator('i').click();
@@ -484,16 +507,16 @@ if op=="patch": sys.stdout.buffer.write(src.patch(patches))
   assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
   await click('Save');
   await dialog.locator('.hc-diff').waitFor();
-  assert.equal(raw,original);
+  assert.equal(saved(),original);
   await click('Confirm save');
   await dialog.getByRole('button',{name:'Edit',exact:true}).waitFor();
-  assert.equal(raw,original.replace('Original','New &amp; fresh').replace('Second','<b>Bold</b>'));
+  assert.equal(saved(),original.replace('Original','New &amp; fresh').replace('Second','<b>Bold</b>'));
   await inner.getByText('New & fresh').waitFor();
   await click('Edit');
   await click('Undo');
   await click('Restore');
   await inner.getByText('Original').waitFor();
-  assert.equal(raw,original);
+  assert.equal(saved(),original);
   await click('Edit');
   await inner.locator('i').waitFor();
   const select = async locator => {
@@ -539,17 +562,17 @@ if op=="patch": sys.stdout.buffer.write(src.patch(patches))
   assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
   await click('Save');
   await dialog.locator('.hc-diff').waitFor();
-  assert.equal(raw,original);
+  assert.equal(saved(),original);
   await click('Confirm save');
   await inner.locator('td').nth(5).waitFor();
   await click('Edit');
-  for (const tag of ['<strong>Ori</strong>','<em>Sec</em>','<a href="https://example.org/">','<ul>','<ol>','<table>']) assert.ok(raw.includes(tag),tag);
+  for (const tag of ['<strong>Ori</strong>','<em>Sec</em>','<a href="https://example.org/">','<ul>','<ol>','<table>']) assert.ok(saved().includes(tag),tag);
   await click('History');
   await dialog.locator('.hc-versions button').nth(1).click();
   await dialog.locator('.hc-diff').waitFor();
   await click('Restore');
   await inner.getByText('New & fresh').waitFor();
-  assert.equal(raw,original.replace('Original','New &amp; fresh').replace('Second','<b>Bold</b>'));
+  assert.equal(saved(),original.replace('Original','New &amp; fresh').replace('Second','<b>Bold</b>'));
 });
 
 for (const engine of engines) test(engine + ' centers every Japanese toolbar label on a touch screen', async t => {
