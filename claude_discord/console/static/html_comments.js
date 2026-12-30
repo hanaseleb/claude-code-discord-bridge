@@ -75,20 +75,23 @@ window.ConsoleHtmlComments = (() => {
       return parts.map(item => {
         if (typeof item === "string") return item;
         item.parts = prepare(item.parts);
+        item.initial = item.attrs || {};
+        item.attrs = {...item.initial};
+        item.originalOpening = item.opening;
         return {id:item.id, items:[item]};
       });
     }
     const root = prepare(tree);
     const render = parts => parts.map(p => typeof p === "string" ? p :
       p.items.map(n => n.opening + render(n.parts) + n.closing).join("")).join("");
-    function index(parts) {
+    function index(parts,parent=null) {
       const siblings = [];
       for (const slot of parts) if (typeof slot !== "string") {
         for (const node of slot.items) {
           nodes.set(node.id,node);
-          places.set(node,{slot,siblings});
+          places.set(node,{slot,siblings,parent});
           siblings.push(node);
-          index(node.parts);
+          index(node.parts,node);
         }
       }
     }
@@ -105,6 +108,7 @@ window.ConsoleHtmlComments = (() => {
       const at = slot.items.indexOf(node);
       const message = {id:node.id,op};
       if (op === "html" || op === "text") {
+        delete node.replacement;
         node.parts = [html];
         message.html = html;
       } else if (op === "duplicate") {
@@ -182,13 +186,24 @@ window.ConsoleHtmlComments = (() => {
       function visit(parts) {
         for (const p of parts) if (typeof p !== "string") {
           if (p.dirty) result.push([p.id,render([p])]);
-          else visit(p.items[0].parts);
+          else {
+            const n=p.items[0], update={};
+            if (n.fields) update.attrs=n.fields;
+            if (n.replacement!=null) update.text=n.replacement;
+            if (Object.keys(update).length) result.push([p.id,update]);
+            visit(n.parts);
+          }
         }
       }
       visit(root);
       return result;
     }
-    return {nodes,typing,neighbor,render,change,insert,format,patches};
+    function ancestors(node) {
+      const path=[];
+      for (let n=node;n;n=places.get(n)?.parent) if (n.id>=0) path.unshift(n);
+      return path;
+    }
+    return {nodes,typing,neighbor,render,change,insert,format,patches,ancestors};
   }
 
   function open(path, name) {
@@ -294,7 +309,13 @@ window.ConsoleHtmlComments = (() => {
     async function preview(action) {
       if (saving) return;
       if (!action && !applyHTML()) return;
-      const body={path,revision,...(action || {patches:model.patches()})};
+      const body={path,revision,...action};
+      if (!action) {
+        const patches=model.patches();
+        if (patches.length) body.patches=patches;
+        if (changedCSS.size) body.styles=[...changedCSS].sort((a,b)=>a[0]-b[0]);
+        if (!body.patches && !body.styles) { dirty=false; controls(); return; }
+      }
       const title=action ? tr("現在の版 → 復元後","Current → restored") : tr("元ファイル → 保存後","Current → proposed");
       const epoch=generation, request=++requestNumber;
       popup(title,h("p",{text:tr("差分を取得中…","Loading changes…")}));
@@ -317,14 +338,14 @@ window.ConsoleHtmlComments = (() => {
       dismiss();
       saving = true;
       controls();
-      editingBar.inert = stage.inert = panel.inert = true;
+      editingBar.inert = stage.inert = extra.inert = panel.inert = true;
       try {
         await api(endpoint+"/edit",{method:"POST",body});
         leave(true);
       } catch (err) {
         error.textContent = err.message;
       } finally {
-        saving = editingBar.inert = stage.inert = panel.inert = false;
+        saving = editingBar.inert = stage.inert = extra.inert = panel.inert = false;
         controls();
       }
     }
@@ -337,9 +358,165 @@ window.ConsoleHtmlComments = (() => {
     down.setAttribute("aria-label","↓");
     up.title = tr("上へ","Move up");
     down.title = tr("下へ","Move down");
-    const markup = btn("HTML", () => { panel.classList.add("shown"); box.focus(); });
+    const crumbs=h("div",{class:"hc-path",hidden:true});
+    let present, leaves, sheets=[], tab="";
+    const changedCSS=new Map();
+    const extra=h("div",{class:"hc-side hc-extra",hidden:true});
+    const cssTab=btn("CSS",()=>display("css"));
+    const searchTab=btn(tr("検索","Find"),()=>display("find"));
+    const field=label=>h("input",{"aria-label":label,placeholder:label,"data-ephemeral":"",autocomplete:"off"});
+    function attributes() {
+      if (!applyHTML()) return;
+      const node=selected, epoch=generation;
+      const id=field("id"), classes=field("class"), warning=h("span",{role:"alert"});
+      id.value=node.attrs.id || "";
+      classes.value=node.attrs.class || "";
+      const names=new Set(), ids=new Set();
+      for (const other of model.nodes.values()) {
+        if (other!==node && other.attrs?.id) ids.add(other.attrs.id);
+        for (const name of other.attrs?.class?.split(/\s+/) || []) if (name) names.add(name);
+      }
+      const chips=h("div",{class:"hc-chips"});
+      const submit=btn(tr("属性を適用","Apply attributes"),async()=>{
+        const attrs={id:id.value,class:classes.value}, fields={};
+        for (const key of ["id","class"]) if (attrs[key] !== (node.initial[key] || "")) fields[key]=attrs[key];
+        const modified=Object.keys(fields).length>0;
+        submit.disabled=true;
+        try {
+          const result=modified ? await api(endpoint+"/edit",{method:"POST",body:{path,revision,opening:[node.id,fields]}}) : null;
+          if (generation!==epoch || !pop.open || !pop.contains(submit)) return;
+          node.fields=modified ? fields : null;
+          node.opening=result?.opening ?? node.originalOpening;
+          opening.textContent=node.opening;
+          const delta={};
+          for (const key of ["id","class"]) if (attrs[key] !== (node.attrs[key] || "")) delta[key]=attrs[key];
+          node.attrs=attrs;
+          port.postMessage({op:"attrs",id:node.id,attrs:delta});
+          dirty=true;
+          controls();
+          dismiss();
+        } catch (err) { warning.textContent=err.message; submit.disabled=false; }
+      });
+      function validate() {
+        const invalid=/['"<>\x00-\x1f\x7f-\x9f]/.test(id.value+classes.value) || /\s/.test(id.value);
+        warning.textContent=invalid ? tr("属性値を確認してください","Invalid attribute value") :
+          ids.has(id.value) ? tr("このidは使用済みです","ID already used") : "";
+        submit.disabled=invalid || (id.value===(node.attrs.id||"") && classes.value===(node.attrs.class||""));
+        const active=new Set(classes.value.split(/\s+/));
+        for (const chip of chips.children) chip.setAttribute("aria-pressed",active.has(chip.textContent));
+      }
+      for (const name of names) chips.append(btn(name,()=>{
+        const parts=new Set(classes.value.split(/\s+/).filter(Boolean));
+        if (!parts.delete(name)) parts.add(name);
+        classes.value=[...parts].join(" ");
+        validate();
+      }));
+      id.oninput=classes.oninput=validate;
+      validate();
+      popup(tr("属性","Attributes"),h("label",{},"id",id),h("label",{},"class",classes),chips,warning,submit);
+    }
+    const block=h("select",{"aria-label":tr("スタイルブロック","Style block")});
+    const source=h("textarea",{"aria-label":tr("CSSを編集","CSS source"),"data-ephemeral":"",spellcheck:"false",rows:16});
+    const invalidCSS=h("div",{role:"alert"});
+    block.onchange=()=>{ source.value=changedCSS.get(+block.value) ?? sheets[+block.value]; };
+    source.oninput=()=>{
+      const index=+block.value, css=source.value;
+      block.disabled=/<\/style|\x00/i.test(css);
+      invalidCSS.textContent=block.disabled ? tr("CSSに終了タグやヌル文字は使えません","Invalid CSS: closing tag or null") : "";
+      if (!block.disabled) {
+        if (css===sheets[index]) changedCSS.delete(index);
+        else changedCSS.set(index,css);
+        port.postMessage({op:"css",index,css});
+      }
+      controls();
+    };
+    const query=field(tr("検索する文字","Find text")), replacement=field(tr("置換後の文字","Replace with"));
+    const count=h("span",{role:"status"});
+    let current=0;
+    function find(step=0,replace="") {
+      const needle=query.value, decoder=document.createElement("textarea");
+      const groups=[];
+      let total=0;
+      if (needle) for (const node of model.nodes.values()) {
+        const raw=node.parts[0];
+        if (!leaves.has(node.id) || node.parts.length!==1 || typeof raw!=="string" || raw.includes("<")) continue;
+        decoder.innerHTML=raw;
+        const text=decoder.value;
+        let hits=0;
+        for (let pos=text.indexOf(needle);pos>=0;pos=text.indexOf(needle,pos+needle.length)) hits++;
+        if (hits) groups.push({node,text,first:total,hits});
+        total+=hits;
+      }
+      current=total ? (current+step+total)%total : 0;
+      count.textContent=(total ? current+1 : 0)+" / "+total;
+      if (!total) { port.postMessage({op:"locate"}); return; }
+      const match=groups.find(g=>current<g.first+g.hits);
+      let start=-needle.length;
+      for (let i=match.first;i<=current;i++) start=match.text.indexOf(needle,start+needle.length);
+      const end=start+needle.length;
+      if (!replace) {
+        port.postMessage({op:"locate",id:match.node.id,text:match.text,start,end});
+        return;
+      }
+      const value=replacement.value, all=replace==="all";
+      if ((all ? total : 1)*value.length>10*1024*1024) {
+        count.textContent=tr("置換後のサイズが大きすぎます","Replacement too large");
+        return;
+      }
+      const values=[];
+      for (const {node,text} of all ? groups : [match]) {
+        const next=all ? text.replaceAll(needle,()=>value) : text.slice(0,start)+value+text.slice(end);
+        if (text===next) continue;
+        node.parts=[escapeText(next)];
+        node.replacement=next;
+        values.push([node.id,next]);
+      }
+      if (values.length) {
+        port.postMessage({op:"replace",values});
+        dirty=true;
+        choose(selected);
+      }
+      find();
+    }
+    query.oninput=()=>{ current=0; find(); };
+    query.onkeydown=e=>{ if (e.key==="Enter" && !e.isComposing) find(e.shiftKey ? -1 : 1); };
+    function display(next) {
+      if (block.disabled || !applyHTML()) return;
+      if (tab==="find" && next!=="find") port.postMessage({op:"locate"});
+      tab=next;
+      selectionChanged(null);
+      panel.hidden=!!tab || !selected?.closing;
+      extra.hidden=!tab;
+      extra.classList.toggle("shown",!!tab);
+      cssTab.setAttribute("aria-pressed",tab==="css");
+      searchTab.setAttribute("aria-pressed",tab==="find");
+      if (!tab) return;
+      const done=btn(tr("完了","Done"),()=>{
+        if (block.disabled) {
+          block.onchange();
+          block.disabled=false;
+          invalidCSS.textContent="";
+          controls();
+        }
+        display("");
+      });
+      if (tab==="css") {
+        extra.replaceChildren(h("div",{class:"hc-actions"},block,done),invalidCSS,source);
+        block.onchange();
+      } else {
+        extra.replaceChildren(h("div",{class:"hc-actions"},count,done),query,
+          h("div",{class:"hc-actions"},btn(tr("前へ","Previous"),()=>find(-1)),btn(tr("次へ","Next"),()=>find(1))),
+          replacement,h("div",{class:"hc-actions"},btn(tr("置換","Replace"),()=>find(0,"one")),
+            btn(tr("すべて置換","Replace all"),()=>find(0,"all"))));
+        query.focus();
+        find();
+      }
+    }
+
+    const attr=btn(tr("属性","Attributes"),attributes);
+    const markup = btn("HTML", () => { display(""); if (tab) return; panel.classList.add("shown"); box.focus(); });
     const tools = h("div",{class:"hc-tools",hidden:true},up,down,
-      btn(tr("複製","Duplicate"),()=>change("duplicate")),markup,add,
+      btn(tr("複製","Duplicate"),()=>change("duplicate")),markup,attr,add,
       btn(tr("削除","Delete"),()=>change("remove")));
     const hint = h("span",{role:"status"});
     const opening = h("code"), closing = h("code");
@@ -354,10 +531,10 @@ window.ConsoleHtmlComments = (() => {
         panel.classList.remove("shown");
         controls();
       }),apply));
-    const editingBar = h("div",{class:"hc-bar hc-edit",hidden:true},back,undo,versions,save,tools,styles,hint);
-    const pending = () => dirty || box.value !== original;
+    const editingBar = h("div",{class:"hc-bar hc-edit",hidden:true},back,undo,versions,save,cssTab,searchTab,tools,styles,crumbs,hint);
+    const pending = () => dirty || changedCSS.size>0 || block.disabled || box.value !== original;
     function controls() {
-      save.disabled = saving || !pending();
+      save.disabled = saving || block.disabled || !pending();
       apply.disabled = saving || box.value === original;
       back.disabled = saving;
     }
@@ -383,7 +560,20 @@ window.ConsoleHtmlComments = (() => {
       selectionChanged(null);
       selected = node;
       tools.hidden = !node;
-      panel.hidden = !node?.closing;
+      panel.hidden = !!tab || !node?.closing;
+      attr.disabled=!(node?.id>=0 && node.attrs);
+      crumbs.replaceChildren();
+      if (node) for (const ancestor of model.ancestors(node)) {
+        if (!present.has(ancestor.id)) continue;
+        if (crumbs.childElementCount) crumbs.append(" › ");
+        const chip=btn(ancestor.tag,()=>{
+          if (applyHTML()) port.postMessage({op:"select",id:ancestor.id});
+        });
+        if (ancestor===node) chip.setAttribute("aria-current","true");
+        crumbs.append(chip);
+      }
+      crumbs.hidden=!crumbs.childElementCount;
+      crumbs.scrollLeft=crumbs.scrollWidth;
       opening.textContent = node?.opening || "";
       closing.textContent = node?.closing || "";
       box.value = node ? model.render(node.parts) : "";
@@ -401,7 +591,7 @@ window.ConsoleHtmlComments = (() => {
       const msg = model.change(selected,op,html);
       dirty = true;
       port.postMessage(msg);
-      if (op === "html") original = box.value;
+      if (op === "html") { original = box.value; leaves.delete(selected.id); }
       if (op === "remove") { choose(null); hint.textContent = ""; }
       controls();
     }
@@ -410,12 +600,15 @@ window.ConsoleHtmlComments = (() => {
       port.onmessage = ({data}) => {
         if (!model || saving || !data || channel !== port) return;
         if (data.ready) {
+          present=new Set(data.present);
+          leaves=new Set(data.leaves);
           ready = true;
           acknowledge?.(true);
           return;
         }
         const node = model.nodes.get(data.id);
         if (Object.hasOwn(data,"range")) {
+          if (tab) return;
           if (node && node!==selected && box.value===original) choose(node);
           selectionChanged(node && node===selected ? data.range : null, data.linked);
           return;
@@ -436,7 +629,12 @@ window.ConsoleHtmlComments = (() => {
         choose(model.nodes.get(data.id),data.canType);
         if (!node) hint.textContent = tr("自動生成された要素などは編集できません","This element cannot be edited");
       };
-      port.postMessage({init:model.typing,ratio});
+      const decoder=document.createElement("textarea");
+      const literals=model.typing.map(id=>{
+        decoder.innerHTML=model.nodes.get(id).parts[0];
+        return decoder.value;
+      });
+      port.postMessage({init:model.typing,literals,ratio});
     }
     async function startEdit() {
       edit.disabled = true;
@@ -446,6 +644,9 @@ window.ConsoleHtmlComments = (() => {
         const info = await api(endpoint+"/edit?"+new URLSearchParams({path}));
         if (!dialog.open) return;
         model = draft(info.tree);
+        sheets=info.styles || [];
+        cssTab.disabled=!sheets.length;
+        block.replaceChildren(...sheets.map((_,i)=>h("option",{value:String(i),text:"<style> "+(i+1)})));
         revision = info.revision;
         error.textContent = "";
         history = info.history || [];
@@ -471,6 +672,13 @@ window.ConsoleHtmlComments = (() => {
       port?.close();
       port = model = null;
       dirty = ready = false;
+      tab="";
+      extra.hidden=true;
+      cssTab.setAttribute("aria-pressed","false");
+      searchTab.setAttribute("aria-pressed","false");
+      changedCSS.clear();
+      block.disabled=false;
+      invalidCSS.textContent=source.value=query.value=replacement.value="";
       choose(null);
       panel.classList.remove("shown");
       editingBar.hidden = true;
@@ -485,7 +693,7 @@ window.ConsoleHtmlComments = (() => {
         btn(tr("閉じる", "Close"), () => { if (discard()) dialog.close(); }));
     const dialog = h("dialog", { class: "hc-dialog", "aria-label": name },
       bar, editingBar, pop,
-      working, error, h("div", { class: "hc-main" }, stage, side, panel));
+      working, error, h("div", { class: "hc-main" }, stage, side, panel, extra));
 
     function show(visible) {
       side.classList.toggle("shown", visible);
@@ -742,7 +950,7 @@ window.ConsoleHtmlComments = (() => {
       }
     });
     const unregister = window.ConsoleNet.busy(() =>
-      pending() || Array.from(dialog.querySelectorAll("textarea:not(.hc-source textarea)")).some(box => box.value.length > 0));
+      pending() || Array.from(dialog.querySelectorAll("textarea:not(.hc-source textarea,.hc-extra textarea)")).some(box => box.value.length > 0));
     dialog.addEventListener("close", () => {
       port?.close();
       unregister();

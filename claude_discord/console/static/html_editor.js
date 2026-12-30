@@ -68,6 +68,12 @@
     if (e.inputType === "insertParagraph" || e.inputType === "insertLineBreak") e.preventDefault();
   }, true);
   addEventListener("load", () => {
+    const sheets = new Map();
+    for (const sheet of document.querySelectorAll("style[data-hc-style]")) {
+      const i = Number(sheet.dataset.hcStyle);
+      sheets.set(i, sheets.has(i) ? null : sheet);
+      sheet.removeAttribute("data-hc-style");
+    }
     const ambiguous = new Set();
     for (const node of document.querySelectorAll("[data-hc-id]")) {
       const id = Number(node.dataset.hcId);
@@ -92,11 +98,59 @@
       if (data.init) {
         allowed = new Set(data.init);
         scrollTo(0, data.ratio * Math.max(0, document.documentElement.scrollHeight-innerHeight));
-        send({ready:true});
+        send({ready:true, present:[...nodes.keys()], leaves:data.init.filter((id,i)=>{
+          const node=nodes.get(id);
+          return node instanceof HTMLElement && !node.children.length && node.textContent===data.literals?.[i];
+        })});
+        return;
+      }
+      if (data.op === "css") {
+        const sheet=sheets.get(data.index);
+        if (sheet?.isConnected) sheet.textContent=data.css;
+        position();
+        return;
+      }
+      if (data.op === "replace") {
+        for (const [id,text] of data.values) {
+          const leaf=nodes.get(id);
+          if (leaf?.isConnected && allowed.has(id) && !leaf.children.length) leaf.textContent=text;
+        }
+        position();
+        return;
+      }
+      if (data.op === "locate") {
+        // A range in an editable element would move focus out of the search field.
+        if (active?.hasAttribute("data-hc-typing")) select(null);
+        const target=nodes.get(data.id);
+        const sel=getSelection();
+        sel?.removeAllRanges();
+        if (!target?.isConnected || target.children.length || target.textContent!==data.text) return;
+        const run=target.firstChild;
+        if (!run || run.nodeType!==3 || data.end>run.length) return;
+        const match=document.createRange();
+        match.setStart(run,data.start);
+        match.setEnd(run,data.end);
+        target.scrollIntoView({block:"center"});
+        sel?.addRange(match);
         return;
       }
       const node = nodes.get(data.id);
       if (!node) return;
+      if (data.op === "select") {
+        if (node.isConnected) {
+          select(node);
+          node.scrollIntoView({block:"nearest"});
+        }
+        return;
+      }
+      if (data.op === "attrs") {
+        for (const name of ["id","class"]) if (Object.hasOwn(data.attrs,name)) {
+          if (data.attrs[name]) node.setAttribute(name,data.attrs[name]);
+          else node.removeAttribute(name);
+        }
+        position();
+        return;
+      }
       if (data.op === "insert") {
         select(null);
         const template = document.createElement("template");

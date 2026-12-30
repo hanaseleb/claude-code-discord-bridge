@@ -9,6 +9,7 @@ import tempfile
 import time
 from array import array
 from dataclasses import dataclass
+from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,7 @@ class Span:
     stop: int
     end: int
     tag: str
+    attrs: dict[str, str] | None = None
 
 
 def safe_link(value: str) -> bool:
@@ -75,6 +77,52 @@ def safe_link(value: str) -> bool:
         return False
 
 
+# Scan from the end of the tag name. A quoted value can itself contain "id=".
+_FIELD = re.compile(
+    r"""(?P<gap>[ \r\n\t\f]+)(?P<key>[^ \r\n\t\f"'<>/=]+)"""
+    r"""(?:[ \r\n\t\f]*=[ \r\n\t\f]*(?P<value>"[^"]*"|'[^']*'|[^ \r\n\t\f"'=<>\x60]+))?"""
+)
+_BAD_FIELD = re.compile(r"""['"<>\x00-\x1f\x7f-\x9f]""")
+
+
+def update_attributes(tag: str, opening: str, changes: Any) -> str:
+    if not isinstance(changes, dict) or not changes or not changes.keys() <= {"id", "class"}:
+        raise ValueError
+    pending = {}
+    for name, value in changes.items():
+        if (
+            not isinstance(value, str)
+            or _BAD_FIELD.search(value)
+            or (name == "id" and any(c.isspace() for c in value))
+        ):
+            raise ValueError
+        pending[name] = escape(value, quote=False)
+    pos = 1 + len(tag)
+    result = [opening[:pos]]
+    while match := _FIELD.match(opening, pos):
+        key = match["key"].lower()
+        pos = match.end()
+        if key not in changes:
+            result.append(match[0])
+            continue
+        if key not in pending:
+            raise ValueError
+        value = pending.pop(key)
+        if not value:
+            continue
+        if match["value"] is None:
+            result.append(match[0] + '="' + value + '"')
+        else:
+            quote = match["value"][0] if match["value"][0] in "\"'" else '"'
+            result.append(opening[match.start() : match.start("value")] + quote + value + quote)
+    if not re.fullmatch(r"[ \r\n\t\f]*/?>", opening[pos:]):
+        raise ValueError
+    for key, value in pending.items():
+        if value:
+            result.append(f' {key}="{value}"')
+    return "".join(result) + opening[pos:]
+
+
 class Source(HTMLParser):
     def __init__(self, html: str):
         super().__init__(convert_charrefs=False)
@@ -84,12 +132,14 @@ class Source(HTMLParser):
         self.lines.extend(m.end() for m in re.finditer("\n", html))
         self.stack: list[Span] = []
         self.spans: list[Span] = []
+        self.styles: list[Span] = []
         try:
             self.feed(html)
             self.close()
         except AssertionError as exc:
             raise ValueError("Invalid markup") from exc
         self.spans = [s for s in self.spans if s.end]
+        self.styles = [s for s in self.styles if s.end]
 
     def _offset(self) -> int:
         line, col = self.getpos()
@@ -106,15 +156,22 @@ class Source(HTMLParser):
             self.unsafe.extend(
                 v or "" for k, v in attrs if k in {"href", "xlink:href"} and not safe_link(v or "")
             )
-        if any(k == "data-hc-id" for k, _ in attrs):
+        if any(k in {"data-hc-id", "data-hc-style"} for k, _ in attrs):
             raise ValueError("Reserved editor attribute")
         start = self._offset()
         inner = start + len(self.get_starttag_text() or "")
         span = Span(start, inner, inner, inner if closed else 0, tag)
-        if len(self.stack) > 180 or len(self.spans) >= 100000:
+        if len(self.stack) > 180 or len(self.spans) + len(self.styles) >= 100000:
             raise ValueError("Document too complex")
         if tag not in _SKIP and not any(s.tag in _OPAQUE for s in self.stack):
+            span.attrs = {k: v or "" for k, v in attrs if k in {"id", "class"}} or None
             self.spans.append(span)
+        elif (
+            tag == "style"
+            and not closed
+            and not any(s.tag in _OPAQUE - {"head"} for s in self.stack)
+        ):
+            self.styles.append(span)
         if not closed:
             self.stack.append(span)
 
@@ -130,9 +187,10 @@ class Source(HTMLParser):
     def marked(self) -> str:
         chunks = []
         cursor = 0
-        for i, span in enumerate(self.spans):
-            pos = span.start + 1 + len(span.tag)
-            chunks.extend((self.html[cursor:pos], f' data-hc-id="{i}"'))
+        marks = [(s.start + 1 + len(s.tag), "id", i) for i, s in enumerate(self.spans)]
+        marks.extend((s.start + 6, "style", i) for i, s in enumerate(self.styles))
+        for pos, kind, i in sorted(marks):
+            chunks.extend((self.html[cursor:pos], f' data-hc-{kind}="{i}"'))
             cursor = pos
         return "".join([*chunks, self.html[cursor:]])
 
@@ -152,6 +210,8 @@ class Source(HTMLParser):
                         self.html[start : s.start],
                         dict(
                             id=i,
+                            tag=s.tag,
+                            attrs=s.attrs or {},
                             opening=self.html[s.start : s.inner],
                             parts=parts(s.inner, s.stop),
                             closing=self.html[s.stop : s.end],
@@ -164,27 +224,75 @@ class Source(HTMLParser):
 
         return parts(0, len(self.html))
 
+    def css(self) -> list[str]:
+        return [self.html[s.inner : s.stop] for s in self.styles]
+
+    def opening(self, index: Any, values: Any) -> str:
+        if type(index) is not int or not 0 <= index < len(self.spans):
+            raise ValueError
+        s = self.spans[index]
+        return update_attributes(s.tag, self.html[s.start : s.inner], values)
+
     def patch(self, patches: Any) -> bytes:
         if not isinstance(patches, list) or not 0 < len(patches) <= len(self.spans):
             raise ValueError
         cursor = 0
         chunks = []
+        last = -1
         for pair in patches:
             if not isinstance(pair, list) or len(pair) != 2:
                 raise ValueError
             i, value = pair
-            if (
-                type(i) is not int
-                or not 0 <= i < len(self.spans)
-                or not isinstance(value, str)
-                or "\0" in value
-            ):
+            if type(i) is not int or not last < i < len(self.spans):
                 raise ValueError
+            last = i
             s = self.spans[i]
             if s.start < cursor:
                 raise ValueError
-            chunks.extend((self.html[cursor : s.start], value))
-            cursor = s.end
+            if isinstance(value, str) and "\0" not in value:
+                chunks.extend((self.html[cursor : s.start], value))
+                cursor = s.end
+                continue
+            if not isinstance(value, dict) or not value or not value.keys() <= {"attrs", "text"}:
+                raise ValueError
+            if "attrs" in value:
+                chunks.extend((self.html[cursor : s.start], self.opening(i, value["attrs"])))
+                cursor = s.inner
+            if "text" in value:
+                text = value["text"]
+                if (
+                    not isinstance(text, str)
+                    or "\0" in text
+                    or s.end == s.stop
+                    or "<" in self.html[s.inner : s.stop]
+                ):
+                    raise ValueError
+                chunks.extend((self.html[cursor : s.inner], escape(text, quote=False)))
+                cursor = s.stop
+        return "".join([*chunks, self.html[cursor:]]).encode()
+
+    def patch_styles(self, changes: Any) -> bytes:
+        if not isinstance(changes, list) or not 0 < len(changes) <= len(self.styles):
+            raise ValueError
+        cursor = 0
+        chunks = []
+        for pair in changes:
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise ValueError
+            i, css = pair
+            if (
+                type(i) is not int
+                or not 0 <= i < len(self.styles)
+                or not isinstance(css, str)
+                or "\0" in css
+                or "</style" in css.lower()
+            ):
+                raise ValueError
+            s = self.styles[i]
+            if s.start < cursor:
+                raise ValueError
+            chunks.extend((self.html[cursor : s.inner], css))
+            cursor = s.stop
         return "".join([*chunks, self.html[cursor:]]).encode()
 
 
@@ -323,9 +431,11 @@ def edit(file: Path, body: dict[str, Any] | None) -> dict[str, Any]:
     versions = _history(file)
     can_undo = bool(versions and versions[0].after == revision)
     if body is None:
+        source = Source(raw.decode())
         return dict(
             revision=revision,
-            tree=Source(raw.decode()).tree(),
+            tree=source.tree(),
+            styles=source.css(),
             canUndo=can_undo,
             history=[v.info() for v in versions[:_HISTORY_LIMIT]],
         )
@@ -348,15 +458,25 @@ def edit(file: Path, body: dict[str, Any] | None) -> dict[str, Any]:
         if target is None:
             raise ValueError
         data = target.load()
-    elif keys == {"patches"}:
+    elif keys == {"opening"}:
+        pair = body["opening"]
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise ValueError
+        return {"opening": Source(raw.decode()).opening(pair[0], pair[1])}
+    elif keys and keys <= {"patches", "styles"}:
         source = Source(raw.decode())
-        data = source.patch(body["patches"])
+        data = source.patch(body["patches"]) if "patches" in keys else raw
         if len(data) > LIMIT:
             raise OverflowError
         # Pre-existing unsupported links may stay on an unrelated edit.
         candidate = Source(data.decode())
         if candidate.unsafe and candidate.unsafe != source.unsafe:
             raise ValueError
+        if "styles" in keys:
+            # A simultaneous structure edit must not silently retarget a stylesheet.
+            if candidate.css() != source.css():
+                raise ValueError
+            data = candidate.patch_styles(body["styles"])
     else:
         raise ValueError
     if len(data) > LIMIT:

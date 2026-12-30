@@ -46,6 +46,13 @@ Links can use HTTP, HTTPS, mailto, a fragment or a relative path. Select a block
 choose **Insert** to add a paragraph, bulleted list, numbered list, or table after it.
 Tables accept 1–20 rows and columns. Choose a location where the element is valid HTML.
 
+The tag path selects an ancestor from the source. **Attributes** edits only the
+selected start tag’s id and class. Pick existing classes from the chips. Duplicate
+IDs trigger a warning. **CSS** previews changes to individual inline style blocks.
+External stylesheets stay untouched. **Find** matches literal, case-sensitive text
+inside editable source leaves. Use the arrows to step through matches and replace one
+or all. Generated elements and text changed by scripts at load time are excluded.
+
 **Save** shows the source diff. **Confirm save** writes the changed ranges and returns
 to comments. **History** lists up to 20 prior versions by local time and byte size.
 Choose a row to compare it with the saved file, then **Restore** to replace the file.
@@ -58,7 +65,7 @@ Scripts run again when the file reopens. Only edit HTML you trust.
 
 Editing requires UTF-8 and explicit source elements. Generated nodes and elements
 without a matching end tag (except void elements) have no editable range. Newly
-inserted markup becomes selectable on reopening. The editor reserves `data-hc-id`
+inserted markup becomes selectable on reopening. The editor reserves `data-hc-id` and `data-hc-style`
 and bounds parsing to 100,000 elements and 180 levels of nesting.
 
 ## Prepare a file

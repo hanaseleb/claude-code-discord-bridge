@@ -444,15 +444,20 @@ from claude_discord.console.html_comments import insert_overlay
 html,op,patches=json.load(sys.stdin)
 src=Source(html)
 if op=="view": print(insert_overlay(src.marked(),Path("claude_discord/console/static/html_editor.js").read_text()))
-if op=="tree": print(json.dumps(src.tree()))
-if op=="patch": sys.stdout.buffer.write(src.patch(patches))
+if op=="tree": print(json.dumps(dict(tree=src.tree(),styles=src.css())))
+if op=="opening": print(json.dumps(dict(opening=src.opening(*patches))))
+if op=="patch":
+    data=src.patch(patches["patches"]) if "patches" in patches else html.encode()
+    if "styles" in patches: data=Source(data.decode()).patch_styles(patches["styles"])
+    sys.stdout.buffer.write(data)
 `],{cwd:root,encoding:'utf8',input:JSON.stringify([raw,op,patches])});
   const history=[];
   await page.route('**/html-comments/edit*', route => {
-    if (route.request().method()==='GET') return route.fulfill({json:{revision:doc.revision,tree:JSON.parse(source('tree')),canUndo:history.length>0,history:history.map((v,i)=>({id:String(i),size:v.length,time:Date.now()-i}))}});
+    if (route.request().method()==='GET') return route.fulfill({json:{revision:doc.revision,...JSON.parse(source('tree')),canUndo:history.length>0,history:history.map((v,i)=>({id:String(i),size:v.length,time:Date.now()-i}))}});
     const body=route.request().postDataJSON();
     assert.equal(body.revision,doc.revision);
-    const next=body.undo ? history[0] : body.version ? history[Number(body.version)] : source('patch',body.patches);
+    if (body.opening) return route.fulfill({json:JSON.parse(source('opening',body.opening))});
+    const next=body.undo ? history[0] : body.version ? history[Number(body.version)] : source('patch',body);
     if (body.preview) return route.fulfill({json:{diff:'-'+raw+'\n+'+next}});
     history.unshift(raw);
     raw=next;
@@ -595,4 +600,56 @@ for (const engine of engines) test(engine + ' centers every Japanese toolbar lab
   assert.ok(Math.max(...shifts) - Math.min(...shifts) <= 1, JSON.stringify(offsets));
   await page.setViewportSize({width:1280,height:800});
   assert.equal(await dialog.locator('.hc-toggle').isVisible(), false);
+});
+
+for (const engine of engines) for (const width of [1280,390]) test(engine+' source tools at '+width, async t => {
+  const raw = '<style>.lead{color:blue}</style><style>article{padding:2px}</style>'+
+    '<section id="taken"><article class="card"><p data-note="sample"><span class="lead">Apple &amp; tea</span></p>'+
+    '<p>Apple Apple</p></article></section><p id="runtime">Apple</p><script>document.getElementById("runtime").textContent="Live";document.body.insertAdjacentHTML("beforeend","<b>Apple</b>")</script>';
+  const {dialog,inner,saved}=await editViewer(t,engine,width,raw);
+  const click=name=>dialog.getByRole('button',{name,exact:true}).click();
+  await click('Edit');
+  await inner.locator('span.lead').click();
+  const crumbs=dialog.locator('.hc-path button');
+  await crumbs.nth(3).waitFor({timeout:4000});
+  assert.deepEqual(await crumbs.allTextContents(),['section','article','p','span']);
+  await crumbs.nth(2).click();
+  await click('Attributes');
+  await dialog.getByLabel('id',{exact:true}).fill('taken');
+  await dialog.getByText(/already used/).waitFor();
+  await dialog.getByLabel('id',{exact:true}).fill('intro');
+  await click('lead');
+  await click('Apply attributes');
+  await inner.locator('p#intro.lead').waitFor();
+  await click('CSS');
+  await dialog.getByLabel('Style block').selectOption('1');
+  const css=dialog.getByLabel('CSS source');
+  await css.fill('x</STYLE>');
+  await dialog.getByText(/Invalid CSS/).waitFor();
+  await css.fill('article{padding:9px}');
+  await inner.locator('article').evaluate(el=>new Promise(resolve=>{
+    const check=()=>getComputedStyle(el).paddingTop==='9px'?resolve():requestAnimationFrame(check);check();
+  }));
+  await click('Find');
+  await dialog.getByLabel('Find text').fill('Apple');
+  await dialog.getByText('1 / 3',{exact:true}).waitFor();
+  await click('Next');
+  await dialog.getByText('2 / 3',{exact:true}).waitFor();
+  await click('Previous');
+  await dialog.getByLabel('Replace with').fill('Tea');
+  await click('Replace');
+  await inner.getByText('Tea & tea').waitFor();
+  await dialog.getByLabel('Replace with').fill('Pear');
+  await click('Replace all');
+  await inner.getByText('Pear Pear').waitFor();
+  assert.equal(await inner.locator('b').textContent(),'Apple');
+  assert.equal(await inner.locator('#runtime').textContent(),'Live');
+  assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
+  await click('Save');
+  await dialog.locator('.hc-diff').waitFor();
+  assert.equal(saved(),raw);
+  await click('Confirm save');
+  await dialog.getByRole('button',{name:'Edit',exact:true}).waitFor();
+  assert.equal(saved(),raw.replace('padding:2px','padding:9px').replace('data-note="sample"','data-note="sample" id="intro" class="lead"')
+    .replace('Apple &amp;', 'Tea &amp;').replace('Apple Apple','Pear Pear'));
 });

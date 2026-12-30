@@ -481,3 +481,82 @@ async def test_legacy_snapshot_and_history_symlinks(review):
     folder.rmdir()
     folder.symlink_to(file.parent, target_is_directory=True)
     assert (await client.get(EDIT, params={"path": REF}, headers=AUTH)).status == 400
+
+
+async def test_source_fields_style_and_leaf_text(review):
+    client, _, file, deliver = review
+    raw = (
+        b"<head><link rel='stylesheet' href='a.css'><style media='all'>.x{}</style></head>\r\n"
+        b"""<div data-note="class='other'" class = 'old' onclick="call()" style="color:red">"""
+        b"""<p id=x>A &amp; B</p>"""
+        b"<script>paint('A &amp; B')</script></div><style>.y{}</style>"
+    )
+    file.write_bytes(raw)
+    meta = await (await client.get(EDIT, params={"path": REF}, headers=AUTH)).json()
+    assert meta["styles"] == [".x{}", ".y{}"]
+    assert meta["tree"][1]["attrs"] == {"class": "old"}
+    body = {
+        "path": REF,
+        "revision": meta["revision"],
+        "patches": [
+            [0, {"attrs": {"class": "one two"}}],
+            [1, {"attrs": {"id": "intro"}, "text": "<p> & 新"}],
+        ],
+        "styles": [[1, ".y{color:blue}"]],
+    }
+    res = await client.post(EDIT, headers=WRITE, json={**body, "preview": True})
+    assert res.status == 200 and "intro" in (await res.json())["diff"]
+    assert file.read_bytes() == raw
+    res = await client.post(EDIT, headers=WRITE, json=body)
+    assert res.status == 200
+    expected = (
+        raw.replace(b"'old'", b"'one two'")
+        .replace(b"id=x>A &amp; B", 'id="intro">&lt;p&gt; &amp; 新'.encode())
+        .replace(b".y{}", b".y{color:blue}")
+    )
+    assert file.read_bytes() == expected
+    assert (await client.post(EDIT, headers=WRITE, json=body)).status == 409
+    assert (
+        await client.post(
+            EDIT,
+            headers=WRITE,
+            json={"path": REF, "revision": (await res.json())["revision"], "undo": True},
+        )
+    ).status == 200
+    assert file.read_bytes() == raw
+    deliver.assert_not_awaited()
+
+
+async def test_invalid_fields_styles_and_non_leaf_replacements(review):
+    client, _, file, _ = review
+    raw = b"<style>.x{}</style><div><p>text</p><script>render()</script></div>"
+    file.write_bytes(raw)
+    base = {"path": REF, "revision": hashlib.sha256(raw).hexdigest()}
+    invalid = [{"id": x} for x in ['"', "'", "<", ">", "x\ny", "a b", "a\x7f", None, 42]]
+    invalid += [{"class": "x\tbad"}, {"style": "color:red"}, {"onclick": "run()"}, {"href": "#x"}]
+    cases = [{"patches": [[1, {"attrs": attrs}]]} for attrs in invalid]
+    cases += [{"styles": [[0, css]]} for css in ["a</STYLE >x", "</style", "x\0", 123]]
+    cases += [
+        {"styles": [[1, "x"]]},
+        {"patches": [[0, {"text": "bad"}]]},
+        {"patches": [[2, {"text": "bad"}]]},
+    ]
+    for payload in cases:
+        res = await client.post(EDIT, headers=WRITE, json={**base, **payload})
+        assert res.status == 400, payload
+    assert file.read_bytes() == raw
+
+
+async def test_start_tag_only_and_style_only(review):
+    client, _, file, _ = review
+    raw = b"""<style type="text/css">p{}</style><p CLASS="old" data-test="x > y">ok</p>"""
+    file.write_bytes(raw)
+    base = {"path": REF, "revision": hashlib.sha256(raw).hexdigest()}
+    fields = {"class": "", "id": "new"}
+    res = await client.post(EDIT, headers=WRITE, json={**base, "patches": [[0, {"attrs": fields}]]})
+    assert res.status == 200
+    assert file.read_bytes() == raw.replace(b' CLASS="old"', b"").replace(b">ok", b' id="new">ok')
+    base["revision"] = (await res.json())["revision"]
+    before = file.read_bytes()
+    res = await client.post(EDIT, headers=WRITE, json={**base, "styles": [[0, "p{color:red}"]]})
+    assert res.status == 200 and file.read_bytes() == before.replace(b"p{}", b"p{color:red}")
