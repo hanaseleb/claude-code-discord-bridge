@@ -95,6 +95,7 @@ window.ConsoleHtmlComments = (() => {
       const siblings = [];
       for (const slot of parts) if (typeof slot !== "string") {
         for (const node of slot.items) {
+          if (!node.tag) { index(node.parts,parent); continue; }
           nodes.set(node.id,node);
           places.set(node,{slot,siblings,parent});
           siblings.push(node);
@@ -114,7 +115,11 @@ window.ConsoleHtmlComments = (() => {
       const {slot} = places.get(node);
       const at = slot.items.indexOf(node);
       const message = {id:node.id,op};
-      if (op === "html" || op === "text") {
+      if (op==="unwrap") {
+        // Keep the source slot as a transparent container when removing an inline tag.
+        node.opening=node.closing=node.tag="";
+      }
+      else if (op === "html" || op === "text") {
         delete node.replacement;
         node.parts = [html];
         message.html = html;
@@ -149,7 +154,7 @@ window.ConsoleHtmlComments = (() => {
       const attr = href ? ' href="' + escapeText(href).replaceAll('"',"&quot;") + '"' : "";
       const parts = typeof contents === "string" ? [contents] :
         contents.flatMap(n => ["",{id:n.id,items:[n]}]).concat("");
-      return {id:serial--, opening:"<"+tag+attr+">", parts, closing:"</"+tag+">"};
+      return {id:serial--, tag, opening:"<"+tag+attr+">", parts, closing:"</"+tag+">"};
     }
     function insert(node,tag,rows,cols) {
       const many = (n,build) => Array.from({length:n},(_,i)=>build(i+1));
@@ -169,7 +174,7 @@ window.ConsoleHtmlComments = (() => {
         for (const part of n.parts) if (typeof part !== "string") part.items.forEach(collect);
       }
       collect(added);
-      return {op:"insert",id:node.id,html:added.opening+render(added.parts)+added.closing,ids};
+      return {op:"insert",tag,rows,cols,id:node.id,html:added.opening+render(added.parts)+added.closing,ids};
     }
     function format(node,range,tag,href) {
       const {start,end,text,child} = range;
@@ -207,7 +212,7 @@ window.ConsoleHtmlComments = (() => {
     }
     function ancestors(node) {
       const path=[];
-      for (let n=node;n;n=places.get(n)?.parent) if (n.id>=0) path.unshift(n);
+      for (let n=node;n;n=places.get(n)?.parent) if (n.id>=0 && n.tag) path.unshift(n);
       return path;
     }
     return {nodes,typing,neighbor,render,change,insert,format,patches,ancestors};
@@ -251,8 +256,9 @@ window.ConsoleHtmlComments = (() => {
     const styles = h("div",{class:"hc-tools",hidden:true},emphasis,bold,link);
     function selectionChanged(value,insideLink=false) {
       range = value;
-      link.disabled = insideLink;
-      styles.hidden = !value;
+      link.disabled = !value || insideLink;
+      bold.disabled=emphasis.disabled=code.disabled=!value;
+      styles.hidden=false;
     }
     function format(tag) {
       if (!range || !selected || (tag==="a" && link.disabled)) return;
@@ -273,14 +279,15 @@ window.ConsoleHtmlComments = (() => {
           return;
         }
         dirty=true;
+        record(msg);
         choose(target);
-        port.postMessage(msg);
       }
       if (tag!=="a") return apply();
       popup(tr("リンク先","Link URL"),url,warning,btn(tr("リンクを追加","Add link"),apply));
       url.focus();
     }
-    function insertMenu() {
+    function insertMenu(direct) {
+      if (!selected) return;
       const number = (name,value) => h("input",{type:"number",min:1,max:20,value,"aria-label":name});
       const rows=number(tr("行","Rows"),3), cols=number(tr("列","Columns"),2);
       const warning=h("div",{class:"hc-error",role:"alert"});
@@ -294,9 +301,10 @@ window.ConsoleHtmlComments = (() => {
         if (!applyHTML()) return;
         const msg=model.insert(selected,tag,rows.valueAsNumber,cols.valueAsNumber);
         dirty=true;
-        port.postMessage(msg);
+        record(msg);
         controls();
       }
+      if (typeof direct==="string") return insert(direct);
       popup(tr("選択要素の後ろに挿入","Insert after selection"),
         h("div",{class:"hc-insert"},btn(tr("段落","Paragraph"),()=>insert("p")),
           btn(tr("箇条書き","Bulleted list"),()=>insert("ul")),
@@ -342,19 +350,19 @@ window.ConsoleHtmlComments = (() => {
       dismiss();
       saving = true;
       controls();
-      editingBar.inert = stage.inert = extra.inert = panel.inert = true;
+      editingBar.inert = workspace.inert = true;
       try {
         await api(endpoint+"/edit",{method:"POST",body});
         leave(true);
       } catch (err) {
         error.textContent = err.message;
       } finally {
-        saving = editingBar.inert = stage.inert = extra.inert = panel.inert = false;
+        saving = editingBar.inert = workspace.inert = false;
         controls();
       }
     }
     const save = btn(tr("保存","Save"), () => preview(null));
-    const undo = btn(tr("元に戻す","Undo"), () => preview({undo:true}));
+    const undo = btn(tr("直前の版に戻す","Undo"), () => preview({undo:true}));
     const back = btn(tr("コメントに戻る","Back to comments"), () => leave(false));
     const up = btn("↑", () => change("up"));
     const down = btn("↓", () => change("down"));
@@ -367,10 +375,11 @@ window.ConsoleHtmlComments = (() => {
     const changedCSS=new Map();
     const extra=h("div",{class:"hc-side hc-extra",hidden:true});
     const cssTab=btn("CSS",()=>display("css"));
-    const searchTab=btn(tr("検索","Find"),()=>display("find"));
+    const searchTab=btn(tr("検索","Find"),()=>{ if (previewing) viewMode(false); display("find"); });
     const field=label=>h("input",{"aria-label":label,placeholder:label,"data-ephemeral":"",autocomplete:"off"});
     function attributes() {
-      if (!applyHTML()) return;
+      inspector.replaceChildren();
+      if (!selected?.attrs || selected.id<0) return;
       const node=selected, epoch=generation;
       const id=field("id"), classes=field("class"), warning=h("span",{role:"alert"});
       id.value=node.attrs.id || "";
@@ -388,17 +397,17 @@ window.ConsoleHtmlComments = (() => {
         submit.disabled=true;
         try {
           const result=modified ? await api(endpoint+"/edit",{method:"POST",body:{path,revision,opening:[node.id,fields]}}) : null;
-          if (generation!==epoch || !pop.open || !pop.contains(submit)) return;
+          if (generation!==epoch || selected!==node || !inspector.contains(submit)) return;
           node.fields=modified ? fields : null;
           node.opening=result?.opening ?? node.originalOpening;
           opening.textContent=node.opening;
           const delta={};
           for (const key of ["id","class"]) if (attrs[key] !== (node.attrs[key] || "")) delta[key]=attrs[key];
           node.attrs=attrs;
-          port.postMessage({op:"attrs",id:node.id,attrs:delta});
-          dirty=true;
+          record({op:"attrs",id:node.id,attrs:delta,fields:node.fields,opening:node.opening});
+          dirty=model.patches().length>0;
           controls();
-          dismiss();
+          validate();
         } catch (err) { warning.textContent=err.message; submit.disabled=false; }
       });
       function validate() {
@@ -415,9 +424,14 @@ window.ConsoleHtmlComments = (() => {
         classes.value=[...parts].join(" ");
         validate();
       }));
+      for (const chip of chips.children) chip.setAttribute("aria-label",chip.textContent);
       id.oninput=classes.oninput=validate;
       validate();
-      popup(tr("属性","Attributes"),h("label",{},"id",id),h("label",{},"class",classes),chips,warning,submit);
+      id.placeholder=tr("なし","None");
+      classes.placeholder=tr("スペース区切り","Space separated");
+      inspector.append(h("div",{class:"hc-pair"},h("label",{},tr("タグ","Tag"),
+        h("input",{readonly:true,value:node.tag})),h("label",{},"ID",id)),
+        h("label",{},"class",classes),chips,warning,submit);
     }
     const block=h("select",{"aria-label":tr("スタイルブロック","Style block")});
     const source=h("textarea",{"aria-label":tr("CSSを編集","CSS source"),"data-ephemeral":"",spellcheck:"false",rows:16});
@@ -430,7 +444,7 @@ window.ConsoleHtmlComments = (() => {
       if (!block.disabled) {
         if (css===sheets[index]) changedCSS.delete(index);
         else changedCSS.set(index,css);
-        port.postMessage({op:"css",index,css});
+        record({op:"css",index,css});
       }
       controls();
     };
@@ -476,7 +490,7 @@ window.ConsoleHtmlComments = (() => {
         values.push([node.id,next]);
       }
       if (values.length) {
-        port.postMessage({op:"replace",values});
+        record({op:"replace",values});
         dirty=true;
         choose(selected);
       }
@@ -489,20 +503,16 @@ window.ConsoleHtmlComments = (() => {
       if (tab==="find" && next!=="find") port.postMessage({op:"locate"});
       tab=next;
       selectionChanged(null);
-      panel.hidden=!!tab || !selected?.closing;
+      panel.hidden=!!tab;
+      elements.setAttribute("aria-pressed",!tab);
+      right.classList.toggle("open",!!tab || right.classList.contains("open"));
       extra.hidden=!tab;
       extra.classList.toggle("shown",!!tab);
       cssTab.setAttribute("aria-pressed",tab==="css");
       searchTab.setAttribute("aria-pressed",tab==="find");
       if (!tab) return;
       const done=btn(tr("完了","Done"),()=>{
-        if (block.disabled) {
-          block.onchange();
-          block.disabled=false;
-          invalidCSS.textContent="";
-          controls();
-        }
-        display("");
+        closeSheet();
       });
       if (tab==="css") {
         extra.replaceChildren(h("div",{class:"hc-actions"},block,done),invalidCSS,source);
@@ -517,30 +527,268 @@ window.ConsoleHtmlComments = (() => {
       }
     }
 
-    const attr=btn(tr("属性","Attributes"),attributes);
-    const markup = btn("HTML", () => { display(""); if (tab) return; panel.classList.add("shown"); box.focus(); });
-    const tools = h("div",{class:"hc-tools",hidden:true},up,down,
-      btn(tr("複製","Duplicate"),()=>change("duplicate")),markup,attr,add,
-      btn(tr("削除","Delete"),()=>change("remove")));
-    const hint = h("span",{role:"status"});
-    const opening = h("code"), closing = h("code");
-    const box = h("textarea",{"data-ephemeral":"",spellcheck:"false",rows:12,
+    const narrow=matchMedia("(max-width:1023px)");
+    const action=(symbol,label,fn)=>{
+      const button=btn(symbol,fn);
+      button.title=label;
+      button.setAttribute("aria-label",label);
+      return button;
+    };
+    const hint = h("span",{role:"status",class:"hc-hint"});
+    const inspector=h("div",{class:"hc-fields"});
+    const attr=action("",tr("属性","Attributes"),()=>openSheet(false));
+    const markup=btn("HTML",()=>openSheet(true));
+    const tools=h("div",{class:"hc-float",hidden:true},attr,up,down,
+      btn(tr("複製","Duplicate"),()=>change("duplicate")),markup,btn(tr("削除","Delete"),()=>change("remove")));
+    const opening=h("code"), closing=h("code");
+    const box=h("textarea",{"data-ephemeral":"",spellcheck:"false",rows:10,
       "aria-label":tr("タグの内側のHTMLを編集","Edit HTML between the tags")});
-    const apply = btn(tr("適用","Apply"),applyHTML);
-    const panel = h("div",{class:"hc-side hc-source",hidden:true},
-      h("strong",{text:box.getAttribute("aria-label")}),opening,box,closing,
-      h("div",{class:"hc-actions"},btn(tr("キャンセル","Cancel"),()=>{
-        box.value = original;
-        error.textContent = "";
-        panel.classList.remove("shown");
+    const apply=btn(tr("適用","Apply"),applyHTML);
+    const pretty=btn(tr("整形","Format HTML"),()=>{
+      // Only indent whitespace between block siblings. Preserve text, inline and raw content.
+      const block=/^(?:address|article|aside|blockquote|div|footer|header|h[1-6]|main|nav|ol|ul|li|p|section|table|thead|tbody|tr|td|th)$/;
+      const template=document.createElement("template");
+      template.innerHTML=box.value;
+      function indent(parent,depth) {
+        const children=Array.from(parent.children);
+        if (depth>50 || !children.length || children.some(el=>!block.test(el.localName)) ||
+            Array.from(parent.childNodes).some(n=>n.nodeType!==1 && (n.nodeType!==3 || n.data.trim()))) return;
+        parent.replaceChildren();
+        for (const child of children) {
+          indent(child,depth+1);
+          parent.append("\n"+"  ".repeat(depth),child);
+        }
+        parent.append("\n"+"  ".repeat(Math.max(0,depth-1)));
+      }
+      if (template.innerHTML!==box.value || !template.content.children.length) {
+        hint.textContent=tr("本文や属性の表記を保つため整形を省略しました","Formatting skipped to preserve literal text or attributes");
+        return;
+      }
+      indent(template.content,0);
+      if (template.innerHTML===box.value) return;
+      box.value=template.innerHTML.trim();
+      controls();
+    });
+    const cancelBox=btn(tr("キャンセル","Cancel"),()=>{
+      box.value=original;
+      error.textContent="";
+      closeSheet();
+      controls();
+    });
+    const codeArea=h("div",{class:"hc-codearea"},
+      h("div",{class:"hc-actions"},h("b",{text:tr("選択要素のHTML","Selection HTML")}),pretty,apply),
+      h("div",{class:"hc-code"},opening,box,closing),cancelBox);
+    const panel=h("div",{class:"hc-side hc-source"},hint,crumbs,inspector,codeArea);
+    const elements=btn(tr("要素 / HTML","Element / HTML"),()=>openSheet(false));
+    const tabs=h("div",{class:"hc-tabs"},elements,cssTab,action("×",tr("パネルを閉じる","Close panel"),closeSheet));
+    const right=h("aside",{class:"hc-inspector"},tabs,panel,extra);
+    function closeSheet() {
+      if (block.disabled) {
+        block.onchange();
+        block.disabled=false;
+        invalidCSS.textContent="";
         controls();
-      }),apply));
-    const editingBar = h("div",{class:"hc-bar hc-edit",hidden:true},back,undo,versions,save,cssTab,searchTab,tools,styles,crumbs,hint);
-    const pending = () => dirty || changedCSS.size>0 || block.disabled || box.value !== original;
+      }
+      right.classList.remove("open");
+      if (tab && !block.disabled) display("");
+    }
+    function openSheet(code) {
+      if (!model) return;
+      if (tab) display("");
+      if (tab) return;
+      nav.classList.remove("open");
+      right.classList.add("open");
+      if (code) { box.focus({preventScroll:true}); codeArea.scrollIntoView({block:"nearest"}); }
+      else panel.scrollTop=0;
+    }
+    const filter=h("input",{type:"search",placeholder:tr("見出しを絞り込む","Filter headings"),"aria-label":tr("絞り込み","Filter")});
+    const outline=h("div",{class:"hc-outline"});
+    const nav=h("nav",{class:"hc-nav"},h("div",{class:"hc-actions"},h("strong",{text:tr("見出し","Headings")}),
+      action("×",tr("閉じる","Close headings"),()=>nav.classList.remove("open"))),filter,outline);
+    function headings() {
+      if (!model) return;
+      const q=filter.value.toLowerCase(), frag=document.createDocumentFragment();
+      const decoder=document.createElement("template");
+      let i=0;
+      for (const n of model.nodes.values()) {
+        if (!/^h[1-3]$/.test(n.tag) || (n.id>=0 && !present?.has(n.id))) continue;
+        decoder.innerHTML=model.render(n.parts);
+        const label=decoder.content.textContent.trim().slice(0,160) || n.tag;
+        i++;
+        if (!label.toLowerCase().includes(q)) continue;
+        const item=btn(label,()=>{
+          if (!applyHTML()) return;
+          nav.classList.remove("open");
+          port?.postMessage({op:"select",id:n.id,center:true});
+        });
+        item.dataset.level=n.tag[1];
+        item.dataset.num=String(i).padStart(2,"0");
+        item.title=label;
+        if (n===selected) item.setAttribute("aria-current","true");
+        frag.append(item);
+      }
+      if (!frag.childNodes.length) frag.append(h("p",{text:q?tr("該当なし","No matches"):tr("見出しなし","No headings")}));
+      outline.replaceChildren(frag);
+    }
+    filter.oninput=headings;
+    const navButton=action("☰",tr("見出し","Headings"),()=>{
+      if (previewing) viewMode(false);
+      if (narrow.matches) {
+        right.classList.remove("open");
+        nav.classList.toggle("open");
+      } else dialog.classList.toggle("hc-no-nav");
+    });
+    const badge=h("span",{class:"hc-badge",role:"status"});
+    const editMode=btn(tr("編集","Edit"),()=>viewMode(false));
+    const previewMode=btn(tr("プレビュー","Preview"),()=>viewMode(true));
+    const modes=h("div",{class:"hc-modes"},editMode,previewMode);
+    let zoom=100, previewing=false, rect=null;
+    const scale=action("100%",tr("等倍","Actual size"),()=>magnify(100));
+    const zoomer=h("div",{class:"hc-zoom"},action("−",tr("縮小","Zoom out"),()=>magnify(zoom-10)),
+      scale,action("＋",tr("拡大","Zoom in"),()=>magnify(zoom+10)));
+    function magnify(value) {
+      zoom=Math.min(200,Math.max(50,value));
+      scale.textContent=zoom+"%";
+      stage.style.setProperty("--scale",String(zoom/100));
+      positionTools();
+    }
+    function viewMode(on) {
+      if (on && (!applyHTML() || block.disabled)) return;
+      if (on) {
+        nav.classList.remove("open");
+        closeSheet();
+      }
+      previewing=on;
+      dialog.classList.toggle("hc-preview",on);
+      editMode.setAttribute("aria-pressed",!on);
+      previewMode.setAttribute("aria-pressed",on);
+      port?.postMessage({op:"preview",on,id:selected?.id});
+      if (!on) positionTools();
+      closeMenu();
+    }
+    function positionTools() {
+      if (!frame || !selected || !rect || previewing) return;
+      const f=frame.getBoundingClientRect(), k=f.width/frame.offsetWidth;
+      const top=f.top+rect.top*k, bottom=f.top+rect.bottom*k;
+      const w=tools.offsetWidth, h=tools.offsetHeight;
+      const x=Math.max(f.left+4, Math.min(f.right-w-4,f.left+rect.right*k-w));
+      // At the top, a bar below a short line would intercept the next paragraph.
+      const y=top-f.top>=h*2+8 ? top-h-9 : bottom+h+12<f.bottom ? f.bottom-h-12 : f.top+5;
+      tools.style.visibility=bottom<f.top || top>f.bottom ? "hidden":"visible";
+      tools.style.left=Math.min(innerWidth-w-4,Math.max(4,x))+"px";
+      tools.style.top=Math.max(f.top+4,y)+"px";
+    }
+    const resize=new ResizeObserver(positionTools);
+    resize.observe(stage);
+    const diff=btn(tr("差分","Diff"),()=>preview(null));
+    const more=action("…",tr("その他","More"),()=>{
+      menu.classList.toggle("open");
+      more.setAttribute("aria-expanded",menu.classList.contains("open"));
+    });
+    const menu=h("div",{class:"hc-menu"},zoomer,searchTab,diff,versions,undo,back);
+    function closeMenu() { menu.classList.remove("open"); more.setAttribute("aria-expanded","false"); }
+    menu.addEventListener("click",e=>{if (!zoomer.contains(e.target)) closeMenu();});
+    const topbar=h("div",{class:"hc-top"},navButton,h("strong",{text:name,title:name}),badge,modes,menu,more,save);
+    const stepBack=action("↶",tr("元に戻す","Undo edit"),()=>travel(-1));
+    const stepForward=action("↷",tr("やり直し","Redo edit"),()=>travel(1));
+    const kind=h("span",{class:"hc-kind"});
+    const code=action("</>",tr("コード","Code"),()=>format("code"));
+    const clear=btn(tr("解除","Clear formatting"),()=>change("unwrap"));
+    styles.append(code,link,clear);
+    const para=btn(tr("段落","Paragraph"),()=>insertMenu("p"));
+    const table=btn(tr("表","Table"),insertMenu);
+    const ul=btn(tr("リスト","List"),()=>insertMenu("ul"));
+    const sheetButton=btn(tr("要素","Element"),()=>openSheet(false));
+    const formatBar=h("div",{class:"hc-format"},stepBack,stepForward,kind,styles,add,para,table,ul,sheetButton);
+    const editingBar=h("div",{class:"hc-edit",hidden:true},topbar,formatBar);
+    const workspace=h("div",{class:"hc-main"},nav,stage,tools,side,right);
+    workspace.addEventListener("pointerdown",closeMenu);
+    const pending=()=>dirty || changedCSS.size>0 || block.disabled || box.value!==original;
+    // Keep user actions, never a snapshot of a script-modified DOM. Rebuild from
+    // the same source revision on undo and replay the same commands in the sandbox.
+    let init, cursor=0, replaying=false, lastInput=0;
+    const journal=[];
+    function record(msg,send=true) {
+      const prev=journal[cursor-1], now=performance.now();
+      const merge=cursor===journal.length && prev?.op===msg.op && now-lastInput<800 &&
+        ((msg.op==="text" && msg.id===prev.id) || (msg.op==="css" && msg.index===prev.index));
+      lastInput=now;
+      if (merge) cursor--;
+      journal.splice(cursor);
+      journal.push(msg);
+      cursor++;
+      if (send) port.postMessage(msg);
+      if (msg.op!=="css" && (msg.op!=="text" || /^h[1-3]$/.test(selected?.tag))) headings();
+    }
+    function repeat(msg) {
+      const n=model.nodes.get(msg.id);
+      switch(msg.op) {
+        case "css":
+          if (msg.css===sheets[msg.index]) changedCSS.delete(msg.index);
+          else changedCSS.set(msg.index,msg.css);
+          break;
+        case "attrs":
+          Object.assign(n.attrs,msg.attrs);
+          n.fields=msg.fields;
+          n.opening=msg.opening;
+          break;
+        case "replace":
+          for (const [id,text] of msg.values) {
+            const node=model.nodes.get(id);
+            node.parts=[escapeText(text)];
+            node.replacement=text;
+          }
+          break;
+        case "insert": model.insert(n,msg.tag,msg.rows,msg.cols); break;
+        case "format": model.format(n,msg.range,msg.tag,msg.href); break;
+        default: model.change(n,msg.op,msg.html);
+      }
+    }
+    async function travel(direction) {
+      if (replaying || saving || block.disabled || !applyHTML()) return;
+      const next=cursor+direction;
+      if (next<0 || next>journal.length) return;
+      const id=selected?.id;
+      replaying=true;
+      lastInput=0;
+      editingBar.inert=workspace.inert=true;
+      const epoch=generation;
+      try {
+        // Don't throw away the current draft if the file changed on disk.
+        const info=await api(endpoint+"/edit?"+new URLSearchParams({path}));
+        if (epoch!==generation || !dialog.open) return;
+        if (info.revision!==revision) throw Error(tr("ファイルが更新されました。再読み込みしてください","File changed. Reload before editing."));
+        cursor=next;
+        model=draft(info.tree);
+        changedCSS.clear();
+        for (const msg of journal.slice(0,cursor)) repeat(msg);
+        dirty=model.patches().length>0;
+        choose(null);
+        if (tab==="css") block.onchange();
+        if (!await replace(revision)) throw Error(tr("再読み込みに失敗しました","Could not reload"));
+        port.postMessage({op:"replay",commands:journal.slice(0,cursor),id:model.nodes.has(id)?id:null});
+        if (tab==="find") find();
+        error.textContent="";
+      } catch (err) { error.textContent=err.message; }
+      finally {
+        replaying=false;
+        editingBar.inert=workspace.inert=false;
+        controls();
+      }
+    }
     function controls() {
       save.disabled = saving || block.disabled || !pending();
       apply.disabled = saving || box.value === original;
       back.disabled = saving;
+      stepBack.disabled=!cursor && box.value===original;
+      stepForward.disabled=cursor>=journal.length || box.value!==original;
+      diff.disabled=save.disabled;
+      if (!model) return;
+      const places=new Set(model.patches().map(([id])=>id));
+      if (box.value!==original && selected) places.add(selected.id);
+      const total=places.size+changedCSS.size;
+      badge.textContent=total?tr("未保存 ("+total+"箇所)",total+" unsaved"):tr("保存済み","Saved");
+      badge.classList.toggle("dirty",total>0);
     }
     box.addEventListener("input", controls);
     function applyHTML() {
@@ -550,28 +798,37 @@ window.ConsoleHtmlComments = (() => {
         for (const a of template.content.querySelectorAll("a,area")) {
           if (["href","xlink:href"].some(k=>a.hasAttribute(k) && !safeLink(a.getAttribute(k)))) {
             error.textContent = tr("リンク先を確認してください","Invalid URL in HTML");
-            panel.classList.add("shown");
+            right.classList.add("open");
             return false;
           }
         }
         error.textContent = "";
         change("html",box.value);
       }
-      panel.classList.remove("shown");
+      if (!tab) right.classList.remove("open");
       return true;
     }
     function choose(node,canType) {
       selectionChanged(null);
       selected = node;
+      if (error.dataset.selection) { error.textContent=""; delete error.dataset.selection; }
       tools.hidden = !node;
-      panel.hidden = !!tab || !node?.closing;
+      panel.hidden = !!tab;
+      codeArea.hidden=!node?.closing;
+      attr.textContent=node?.tag || "—";
+      kind.textContent=({p:tr("本文","Body"),h1:tr("見出し 1","Heading 1"),h2:tr("見出し 2","Heading 2"),
+        h3:tr("見出し 3","Heading 3"),blockquote:tr("引用","Quote")}[node?.tag]||"")+(node?" <"+node.tag+">":tr("未選択","No selection"));
+      clear.disabled=!/^(strong|em|code|a|b|i)$/.test(node?.tag);
+      add.disabled=para.disabled=table.disabled=ul.disabled=!node;
+      attributes();
+      headings();
       attr.disabled=!(node?.id>=0 && node.attrs);
       crumbs.replaceChildren();
       if (node) for (const ancestor of model.ancestors(node)) {
         if (!present.has(ancestor.id)) continue;
         if (crumbs.childElementCount) crumbs.append(" › ");
         const chip=btn(ancestor.tag,()=>{
-          if (applyHTML()) port.postMessage({op:"select",id:ancestor.id});
+          if (applyHTML()) { right.classList.add("open"); port.postMessage({op:"select",id:ancestor.id,quiet:true}); }
         });
         if (ancestor===node) chip.setAttribute("aria-current","true");
         crumbs.append(chip);
@@ -583,8 +840,9 @@ window.ConsoleHtmlComments = (() => {
       box.value = node ? model.render(node.parts) : "";
       original = box.value;
       controls();
-      if (!node) return;
-      hint.textContent = canType ? tr("文字を選択して書式を変更","Select text to format") : "";
+      if (!node) { hint.textContent=tr("文書の要素を選択","Select an element"); return; }
+      hint.textContent=tr("選択パス","Selection path");
+      positionTools();
       up.disabled = !model.neighbor(node,-1);
       down.disabled = !model.neighbor(node,1);
       markup.disabled = !node.closing;
@@ -594,9 +852,9 @@ window.ConsoleHtmlComments = (() => {
       if (op !== "html" && box.value !== original && !applyHTML()) return;
       const msg = model.change(selected,op,html);
       dirty = true;
-      port.postMessage(msg);
+      record(msg);
       if (op === "html") { original = box.value; leaves.delete(selected.id); }
-      if (op === "remove") { choose(null); hint.textContent = ""; }
+      if (op === "remove" || op==="unwrap") choose(null);
       controls();
     }
     function connect(channel) {
@@ -606,10 +864,16 @@ window.ConsoleHtmlComments = (() => {
         if (data.ready) {
           present=new Set(data.present);
           leaves=new Set(data.leaves);
+          headings();
           ready = true;
           acknowledge?.(true);
           return;
         }
+        if (data.rect) {
+          if (Object.values(data.rect).every(Number.isFinite)) { rect=data.rect; positionTools(); }
+          return;
+        }
+        if (previewing) return;
         const node = model.nodes.get(data.id);
         if (Object.hasOwn(data,"range")) {
           if (tab) return;
@@ -622,7 +886,7 @@ window.ConsoleHtmlComments = (() => {
           if (node !== selected || !node?.closing || node.parts.length !== 1 ||
               typeof node.parts[0] !== "string" || node.parts[0].includes("<")) return;
           const value = data.text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
-          model.change(node,"text",value);
+          record(model.change(node,"text",value),false);
           box.value = value;
           original = box.value;
           dirty = true;
@@ -631,14 +895,19 @@ window.ConsoleHtmlComments = (() => {
         }
         if (box.value !== original && !applyHTML()) return;
         choose(model.nodes.get(data.id),data.canType);
-        if (!node) hint.textContent = tr("自動生成された要素などは編集できません","This element cannot be edited");
+        if (!node) {
+          error.dataset.selection="true";
+          error.textContent=tr("自動生成された要素などは編集できません","This element cannot be edited");
+        }
       };
+      if (init) { port.postMessage({...init,ratio}); return; }
       const decoder=document.createElement("textarea");
       const literals=model.typing.map(id=>{
         decoder.innerHTML=model.nodes.get(id).parts[0];
         return decoder.value;
       });
-      port.postMessage({init:model.typing,literals,ratio});
+      init={init:model.typing,literals};
+      port.postMessage({...init,ratio});
     }
     async function startEdit() {
       edit.disabled = true;
@@ -648,6 +917,10 @@ window.ConsoleHtmlComments = (() => {
         const info = await api(endpoint+"/edit?"+new URLSearchParams({path}));
         if (!dialog.open) return;
         model = draft(info.tree);
+        dialog.classList.add("hc-studio");
+        elements.setAttribute("aria-pressed","true");
+        viewMode(false);
+        magnify(100);
         sheets=info.styles || [];
         cssTab.disabled=!sheets.length;
         block.replaceChildren(...sheets.map((_,i)=>h("option",{value:String(i),text:"<style> "+(i+1)})));
@@ -674,7 +947,14 @@ window.ConsoleHtmlComments = (() => {
       if (!force && !discard()) return;
       acknowledge?.(false);
       port?.close();
-      port = model = null;
+      port = model = init = rect = null;
+      journal.length=cursor=0;
+      previewing=false;
+      dialog.classList.remove("hc-studio","hc-preview","hc-no-nav");
+      nav.classList.remove("open");
+      right.classList.remove("open");
+      filter.value="";
+      closeMenu();
       dirty = ready = false;
       tab="";
       extra.hidden=true;
@@ -697,7 +977,7 @@ window.ConsoleHtmlComments = (() => {
         btn(tr("閉じる", "Close"), () => { if (discard()) dialog.close(); }));
     const dialog = h("dialog", { class: "hc-dialog", "aria-label": name },
       bar, editingBar, pop,
-      error, h("div", { class: "hc-main" }, stage, side, panel, extra));
+      error, workspace);
 
     function show(visible) {
       side.classList.toggle("shown", visible);
@@ -953,7 +1233,16 @@ window.ConsoleHtmlComments = (() => {
 
     dialog.addEventListener("keydown", e => e.stopPropagation());
     dialog.addEventListener("cancel", e => {
-      if (model) { e.preventDefault(); leave(false); return; }
+      if (model) {
+        e.preventDefault();
+        if (replaying) return;
+        if (menu.classList.contains("open")) closeMenu();
+        else if (narrow.matches && nav.classList.contains("open")) nav.classList.remove("open");
+        else if (right.classList.contains("open")) closeSheet();
+        else if (previewing) viewMode(false);
+        else leave(false);
+        return;
+      }
       if (!compose.hidden || mode === "pick") {
         e.preventDefault();
         if (mode === "pick") setMode("text");
@@ -964,6 +1253,7 @@ window.ConsoleHtmlComments = (() => {
       pending() || Array.from(dialog.querySelectorAll("textarea:not(.hc-source textarea,.hc-extra textarea)")).some(box => box.value.length > 0));
     dialog.addEventListener("close", () => {
       port?.close();
+      resize.disconnect();
       unregister();
       acknowledge?.(false);
       clearTimeout(timer);

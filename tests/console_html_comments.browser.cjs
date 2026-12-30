@@ -494,13 +494,25 @@ if op=="patch":
   });
   await page.route('**/html-comments/view?*',route => route.fulfill({headers:frameHeaders,
     body:route.request().url().includes('edit=1') ? source('view') : inject(raw)}));
-  return {dialog, inner, saved:()=>raw};
+  return {page,dialog, inner, saved:()=>raw};
+}
+
+function studioClick(dialog, width) {
+  const button=name=>dialog.getByRole("button",{name,exact:true});
+  return async name=>{
+    if (width===390 && ["History","Undo","Find"].includes(name)) await button("More").click();
+    const modal=dialog.locator(".hc-pop[open]");
+    if (await modal.count() && ["Paragraph","Table"].includes(name)) {
+      return modal.getByRole("button",{name,exact:true}).click();
+    }
+    return button(name).click();
+  };
 }
 
 for (const engine of engines) for (const width of [1280, 390]) test(engine + ' shows original tags around editable content at ' + width, async t => {
   const opening = '<p class="lead" data-note="&lt;notice&gt;">';
   const {dialog, inner} = await editViewer(t, engine, width, '<section>'+opening+'Text only</p></section>');
-  const click = name => dialog.getByRole('button',{name,exact:true}).click();
+  const click = studioClick(dialog,width);
   await click('Edit');
   await inner.getByText('Text only').click();
   await click('HTML');
@@ -519,7 +531,7 @@ for (const engine of engines) for (const width of [1280, 390]) test(engine + ' s
 for (const engine of engines) for (const width of [1280, 390]) test(engine + ' source edit, structural tools and undo at ' + width, async t => {
   const original = '<section><p>Original</p>\r\n<p>Second</p></section><script>document.body.insertAdjacentHTML("beforeend","<i>dynamic</i>")</script>';
   const {dialog, inner, saved} = await editViewer(t, engine, width, original);
-  const click = name => dialog.getByRole('button',{name,exact:true}).click();
+  const click = studioClick(dialog,width);
   await click('Edit');
   await inner.locator('i').click();
   await dialog.getByText(/cannot be edited/).waitFor();
@@ -635,14 +647,15 @@ for (const engine of engines) for (const width of [1280,390]) test(engine+' sour
     '<section id="taken"><article class="card"><p data-note="sample"><span class="lead">Apple &amp; tea</span></p>'+
     '<p>Apple Apple</p></article></section><p id="runtime">Apple</p><script>document.getElementById("runtime").textContent="Live";document.body.insertAdjacentHTML("beforeend","<b>Apple</b>")</script>';
   const {dialog,inner,saved}=await editViewer(t,engine,width,raw);
-  const click=name=>dialog.getByRole('button',{name,exact:true}).click();
+  const click=studioClick(dialog,width);
   await click('Edit');
   await inner.locator('span.lead').click();
+  if (width===390) await click('Attributes');
   const crumbs=dialog.locator('.hc-path button');
   await crumbs.nth(3).waitFor({timeout:4000});
   assert.deepEqual(await crumbs.allTextContents(),['section','article','p','span']);
   await crumbs.nth(2).click();
-  await click('Attributes');
+  await dialog.locator('.hc-path [aria-current]').filter({hasText:/^p$/}).waitFor();
   await dialog.getByLabel('id',{exact:true}).fill('taken');
   await dialog.getByText(/already used/).waitFor();
   await dialog.getByLabel('id',{exact:true}).fill('intro');
@@ -680,4 +693,78 @@ for (const engine of engines) for (const width of [1280,390]) test(engine+' sour
   await dialog.getByRole('button',{name:'Edit',exact:true}).waitFor();
   assert.equal(saved(),raw.replace('padding:2px','padding:9px').replace('data-note="sample"','data-note="sample" id="intro" class="lead"')
     .replace('Apple &amp;', 'Tea &amp;').replace('Apple Apple','Pear Pear'));
+});
+
+for (const engine of engines) for (const width of [1440,390]) for (const theme of ['light','dark']) {
+  test(engine+' studio '+width+' '+theme,async t=>{
+    const {dialog,inner,page,saved}=await editViewer(t,engine,width,
+      '<style>body{padding:26px}h1{margin:50px 0}section{padding:14px}</style><h1>First</h1><section><h2>Another</h2><p class="lead">Alpha</p></section>');
+    await page.emulateMedia({colorScheme:theme});
+    if(theme==='dark') await page.evaluate(()=>document.documentElement.classList.add('preview-fluent'));
+    const click=name=>dialog.getByRole('button',{name,exact:true}).click();
+    await click('Edit');
+    const nav=dialog.locator('.hc-nav'), top=dialog.locator('.hc-top');
+    await top.waitFor({timeout:2500});
+    assert.ok(await top.evaluate(e=>e.scrollWidth<=e.clientWidth && e.offsetHeight<=64));
+    if(width===390) await click('Headings');
+    await nav.getByRole('searchbox').fill('Anoth');
+    assert.equal(await nav.locator('button[data-level]:visible').count(),1);
+    await nav.locator('button[data-level]').click();
+    await inner.locator('h2[contenteditable]').waitFor();
+    await inner.locator('p').click();
+    await inner.locator('p').fill('Beta');
+    const tools=dialog.locator('.hc-float');
+    await tools.waitFor();
+    const r=await tools.boundingBox();
+    assert.ok(r.x>=0 && r.x+r.width<=width);
+    if(width===390) assert.ok(await tools.locator('button').evaluateAll(bs=>bs.every(b=>b.offsetHeight>=44 && b.offsetWidth>=44)));
+    await click('Undo edit');
+    await inner.getByText('Alpha').waitFor();
+    await click('Redo edit');
+    await inner.getByText('Beta').waitFor();
+    await click('Preview');
+    assert.equal(await tools.isVisible(),false);
+    await inner.locator('[contenteditable]').waitFor({state:'detached'});
+    await click('Edit');
+    if(width===390) await click('More');
+    await click('Zoom in');
+    await dialog.getByText('110%',{exact:true}).waitFor();
+    if(width===390) await click('More');
+    await inner.getByText('Beta').click();
+    await click('HTML');
+    await dialog.locator('.hc-source textarea').waitFor();
+    assert.ok(await dialog.evaluate(e=>e.scrollWidth<=e.clientWidth));
+    await click('Save');
+    await click('Confirm save');
+    await dialog.getByRole('button',{name:'Edit',exact:true}).waitFor();
+    assert.match(saved(),/>Beta</);
+  });
+}
+
+for (const engine of engines) test(engine+' studio code, clear, format and diff',async t=>{
+  const {dialog,inner,saved}=await editViewer(t,engine,1440,'<section><p>Alpha</p><p>Beta</p></section>');
+  const click=studioClick(dialog,1440);
+  await click('Edit');
+  const first=inner.locator('p').first();
+  await first.click();
+  await first.evaluate(el=>{
+    const r=document.createRange();
+    r.selectNodeContents(el.firstChild);
+    const s=getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+  });
+  await click('Code');
+  await inner.locator('code').click();
+  await click('Clear formatting');
+  await inner.locator('code').waitFor({state:'detached'});
+  await first.click();
+  await dialog.locator('.hc-path button').first().click();
+  await dialog.locator('.hc-source code').first().filter({hasText:'<section>'}).waitFor();
+  await click('Format HTML');
+  assert.match(await dialog.locator('.hc-source textarea').inputValue(),/<\/p>\n<p>/);
+  await click('Apply');
+  await click('Diff');
+  await dialog.locator('.hc-diff').waitFor();
+  assert.equal(saved(),'<section><p>Alpha</p><p>Beta</p></section>');
 });

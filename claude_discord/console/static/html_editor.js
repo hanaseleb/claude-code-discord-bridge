@@ -5,7 +5,7 @@
   parent.postMessage({type:"editor"}, "*", [port2]);
   const send = port1.postMessage.bind(port1);
   const nodes = new Map(), keys = new WeakMap();
-  let active, outline, allowed;
+  let active, outline, allowed, preview=false, replay=false;
   function bind(node, id) {
     nodes.set(id, node);
     keys.set(node, id);
@@ -14,28 +14,29 @@
   function position() {
     if (!active) return;
     const r = active.getBoundingClientRect();
+    if (!replay) send({rect:{top:r.top,bottom:r.bottom,right:r.right}});
     Object.assign(outline.style, {left:r.left+"px", top:r.top+"px", width:r.width+"px", height:r.height+"px"});
   }
-  function select(node) {
+  function select(node,quiet=false) {
     if (active && active.hasAttribute("data-hc-typing")) {
       active.removeAttribute("contenteditable");
       active.removeAttribute("data-hc-typing");
     }
     active = node;
     outline.hidden = !node;
-    if (!node) return;
+    if (!node || replay) return;
     position();
     const id = keys.get(node);
     const canType = allowed.has(id) && !node.children.length && node instanceof HTMLElement;
     if (canType) {
       node.setAttribute("contenteditable","plaintext-only");
       node.setAttribute("data-hc-typing","");
-      node.focus({preventScroll:true});
+      if (!quiet) node.focus({preventScroll:true});
     }
     send({id, canType});
   }
   document.addEventListener("selectionchange", () => {
-    if (!allowed) return;
+    if (!allowed || preview || replay) return;
     const selection = getSelection();
     if (!selection?.rangeCount || selection.isCollapsed) return;
     const r = selection.getRangeAt(0);
@@ -52,6 +53,7 @@
       linked:!!node.closest("a")});
   });
   addEventListener("click", event => {
+    if (preview) { if (event.target.closest("a,button,input")) event.preventDefault(); return; }
     event.preventDefault();
     event.stopImmediatePropagation();
     if (!allowed || !event.isTrusted) return;
@@ -62,7 +64,7 @@
   }, true);
   addEventListener("input", event => {
     if (event.isTrusted && active && event.target === active && active.hasAttribute("data-hc-typing"))
-      send({id:keys.get(active), text:active.textContent});
+      { send({id:keys.get(active), text:active.textContent}); position(); }
   }, true);
   addEventListener("beforeinput", e => {
     if (e.inputType === "insertParagraph" || e.inputType === "insertLineBreak") e.preventDefault();
@@ -89,12 +91,30 @@
       nodes.delete(id);
     }
     outline = document.createElement("div");
-    outline.style.cssText = "position:fixed;pointer-events:none;outline:2px solid #0875e1;z-index:2147483647";
+    outline.style.cssText = "position:fixed;pointer-events:none;outline:2px solid #188679;outline-offset:3px;border-radius:5px;z-index:2147483647";
     outline.hidden = true;
     document.body.append(outline);
     addEventListener("scroll", position, true);
     addEventListener("resize", position);
-    port1.onmessage = ({data}) => {
+    port1.onmessage = ({data}) => handle(data);
+    function handle(data) {
+      if (data.op==="preview") {
+        preview=data.on;
+        getSelection()?.removeAllRanges();
+        select(preview ? null : nodes.get(data.id),true);
+        return;
+      }
+      if (data.op==="replay") {
+        replay=true;
+        try { for (const command of data.commands) handle(command); }
+        finally {
+          replay=false;
+          select(null);
+          const target=nodes.get(data.id);
+          if (target?.isConnected) select(target,true);
+        }
+        return;
+      }
       if (data.init) {
         allowed = new Set(data.init);
         scrollTo(0, data.ratio * Math.max(0, document.documentElement.scrollHeight-innerHeight));
@@ -138,9 +158,16 @@
       if (!node) return;
       if (data.op === "select") {
         if (node.isConnected) {
-          select(node);
-          node.scrollIntoView({block:"nearest"});
+          select(node,data.quiet || data.center);
+          node.scrollIntoView({block:data.center?"center":"nearest"});
         }
+        return;
+      }
+      if (data.op==="text") { node.innerHTML=data.html; return; }
+      if (data.op==="unwrap") {
+        select(null);
+        node.replaceWith(...node.childNodes);
+        nodes.delete(data.id);
         return;
       }
       if (data.op === "attrs") {
@@ -163,7 +190,7 @@
         });
         node.after(root);
         select(root);
-        root.scrollIntoView({block:"nearest"});
+        if (!replay) root.scrollIntoView({block:"nearest"});
         return;
       }
       if (data.op === "format") {
@@ -213,7 +240,7 @@
       if (data.op === "up") other.before(node);
       else other.after(node);
       select(node);
-      node.scrollIntoView({block:"nearest"});
+      if (!replay) node.scrollIntoView({block:"nearest"});
     };
   }, {once:true});
 })();

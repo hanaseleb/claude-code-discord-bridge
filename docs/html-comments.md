@@ -39,18 +39,31 @@ charts without text.
 
 ## Edit without starting an agent turn
 
-Choose **Edit** and tap an element. Type directly in a plain text element, or use
+Choose **Edit**. Filter headings on the left to jump to a section. The right panel
+contains element details and inline CSS. On a phone, open the heading drawer from
+the top left and use **More** for zoom, search, diff, history and the return to
+comments. Scroll the formatting row sideways to reach insert commands.
+
+**Preview** hides the editing controls without writing the file. The two curved
+arrows undo and redo unsaved actions by replaying them against the same revision.
+This reloads the sandbox, so document scripts may run again. Consecutive typing
+is grouped. The block type is read-only. The badge counts changed source ranges.
+
+Tap an element. Type directly in a plain text element, or use
 **HTML** to change the selected element’s contents, including nested markup.
-On phones the HTML field opens from the bottom. **Apply** previews the change.
+On phones the HTML field opens from the bottom. **Format HTML** indents compatible
+blocks without reformatting inline text. **Apply** previews the change.
 The arrows move an element among its siblings. **Duplicate** copies its source,
 including any IDs, and **Delete** removes it. Check IDs when duplicating.
 
-Select text within a single text node to apply **Emphasis**, **Bold**, or **Link**.
+Select text within a single text node to apply **Emphasis**, **Bold**, **Code** or
+**Link**. Select an inline formatting element and choose **Clear formatting** to
+remove its wrapper while keeping its contents.
 Links can use HTTP, HTTPS, mailto, a fragment or a relative path. Select a block and
 choose **Insert** to add a paragraph, bulleted list, numbered list, or table after it.
 Tables accept 1–20 rows and columns. Choose a location where the element is valid HTML.
 
-The tag path selects an ancestor from the source. **Attributes** edits only the
+The tag path selects an ancestor from the source. The element panel edits only the
 selected start tag’s id and class. Pick existing classes from the chips. Duplicate
 IDs trigger a warning. **CSS** previews changes to individual inline style blocks.
 External stylesheets stay untouched. **Find** matches literal, case-sensitive text
