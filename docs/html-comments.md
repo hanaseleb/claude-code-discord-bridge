@@ -41,9 +41,19 @@ On phones the HTML field opens from the bottom. **Apply** previews the change.
 The arrows move an element among its siblings. **Duplicate** copies its source,
 including any IDs, and **Delete** removes it. Check IDs when duplicating.
 
-**Save** writes the changed source ranges and returns to comments. Reopen **Edit**
-and choose **Undo** to restore the version before the last save. If another writer
-changed the file, reopen it before editing again. A save does not notify the agent.
+Select text within a single text node to apply **Emphasis**, **Bold**, or **Link**.
+Links can use HTTP, HTTPS, mailto, a fragment or a relative path. Select a block and
+choose **Insert** to add a paragraph, bulleted list, numbered list, or table after it.
+Tables accept 1–20 rows and columns. Choose a location where the element is valid HTML.
+
+**Save** shows the source diff. **Confirm save** writes the changed ranges and returns
+to comments. **History** lists up to 20 prior versions by local time and byte size.
+Choose a row to compare it with the saved file, then **Restore** to replace the file.
+**Undo** opens the most recent comparison directly. Restoring also saves the current
+version. Large diffs show an excerpt around the first change and are labelled as such.
+If another writer changed the file, reopen it before editing again. Saving or restoring
+does not notify the agent. Each file can retain up to 200 MiB of local history.
+
 Scripts run again when the file reopens. Only edit HTML you trust.
 
 Editing requires UTF-8 and explicit source elements. Generated nodes and elements

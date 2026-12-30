@@ -449,11 +449,15 @@ if op=="view": print(insert_overlay(src.marked(),Path("claude_discord/console/st
 if op=="tree": print(json.dumps(src.tree()))
 if op=="patch": sys.stdout.buffer.write(src.patch(patches))
 `],{cwd:root,encoding:'utf8',input:JSON.stringify([raw,op,patches])});
+  const history=[];
   await page.route('**/html-comments/edit*', route => {
-    if (route.request().method()==='GET') return route.fulfill({json:{revision:doc.revision,tree:JSON.parse(source('tree')),canUndo:raw!==original}});
+    if (route.request().method()==='GET') return route.fulfill({json:{revision:doc.revision,tree:JSON.parse(source('tree')),canUndo:history.length>0,history:history.map((v,i)=>({id:String(i),size:v.length,time:Date.now()-i}))}});
     const body=route.request().postDataJSON();
     assert.equal(body.revision,doc.revision);
-    raw=body.undo ? original : source('patch',body.patches);
+    const next=body.undo ? history[0] : body.version ? history[Number(body.version)] : source('patch',body.patches);
+    if (body.preview) return route.fulfill({json:{diff:'-'+raw+'\n+'+next}});
+    history.unshift(raw);
+    raw=next;
     doc.revision=String(Number(doc.revision)+1);
     return route.fulfill({json:{revision:doc.revision}});
   });
@@ -479,11 +483,71 @@ if op=="patch": sys.stdout.buffer.write(src.patch(patches))
   await inner.locator('b').waitFor();
   assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
   await click('Save');
+  await dialog.locator('.hc-diff').waitFor();
+  assert.equal(raw,original);
+  await click('Confirm save');
   await dialog.getByRole('button',{name:'Edit',exact:true}).waitFor();
   assert.equal(raw,original.replace('Original','New &amp; fresh').replace('Second','<b>Bold</b>'));
   await inner.getByText('New & fresh').waitFor();
   await click('Edit');
   await click('Undo');
+  await click('Restore');
   await inner.getByText('Original').waitFor();
   assert.equal(raw,original);
+  await click('Edit');
+  await inner.locator('i').waitFor();
+  const select = async locator => {
+    await locator.click();
+    await locator.evaluate(el => {
+      const range=document.createRange();
+      range.setStart(el.firstChild,0);
+      range.setEnd(el.firstChild,3);
+      const selection=getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+  };
+  await select(inner.locator('p').first());
+  await click('Bold');
+  await inner.getByText('Ori',{exact:true}).waitFor();
+  await select(inner.locator('p').nth(1));
+  await click('Emphasis');
+  await inner.locator('em').waitFor();
+  await inner.locator('p').nth(1).click();
+  await click('Insert');
+  await click('Paragraph');
+  await inner.locator('p').nth(2).waitFor();
+  await select(inner.locator('p').nth(2));
+  await click('Link');
+  await dialog.getByLabel('URL',{exact:true}).fill('javascript:bad');
+  await click('Add link');
+  await dialog.getByText(/Invalid URL/).waitFor();
+  await dialog.getByLabel('URL',{exact:true}).fill('https://example.org/');
+  await click('Add link');
+  await inner.locator('a').waitFor();
+  for (const label of ['Bulleted list','Numbered list','Table']) {
+    await inner.locator('p').first().click();
+    await click('Insert');
+    if (label==='Table') {
+      await dialog.getByLabel('Rows').fill('2');
+      await dialog.getByLabel('Columns').fill('3');
+    }
+    await click(label);
+  }
+  await inner.locator('td').nth(5).waitFor();
+  assert.equal(await inner.locator('td').count(),6);
+  assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
+  await click('Save');
+  await dialog.locator('.hc-diff').waitFor();
+  assert.equal(raw,original);
+  await click('Confirm save');
+  await inner.locator('td').nth(5).waitFor();
+  await click('Edit');
+  for (const tag of ['<strong>Ori</strong>','<em>Sec</em>','<a href="https://example.org/">','<ul>','<ol>','<table>']) assert.ok(raw.includes(tag),tag);
+  await click('History');
+  await dialog.locator('.hc-versions button').nth(1).click();
+  await dialog.locator('.hc-diff').waitFor();
+  await click('Restore');
+  await inner.getByText('New & fresh').waitFor();
+  assert.equal(raw,original.replace('Original','New &amp; fresh').replace('Second','<b>Bold</b>'));
 });

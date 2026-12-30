@@ -65,3 +65,17 @@
   .hc-source textarea { height:30dvh; }
   .hc-edit .btn { min-height:40px; }
 }
+.hc-edit .hc-tools { flex-wrap:wrap; max-width:100%; box-sizing:border-box; }
+.hc-pop[open] { display:flex; flex-direction:column; gap:12px; box-sizing:border-box; width:min(700px,94vw); max-height:85dvh; padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--panel); color:var(--text); }
+.hc-pop::backdrop { background:#0006; }
+.hc-pop input { box-sizing:border-box; min-width:0; max-width:100%; padding:8px; font-size:16px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; }
+.hc-pop input[type=number] { width:68px; margin-left:4px; }
+.hc-insert,.hc-versions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.hc-versions { flex-direction:column; flex-wrap:nowrap; align-items:stretch; overflow:auto; }
+.hc-versions .btn { flex-shrink:0; min-height:42px; }
+.hc-diff { margin:0; padding:12px; background:var(--bg); font:14px/1.6 monospace; white-space:pre-wrap; overflow-wrap:anywhere; overflow:auto; }
+@media(max-width:600px) {
+  .hc-edit { max-height:38dvh; overflow:auto; }
+  .hc-edit .btn { font-size:13px; padding:6px 5px; }
+  .hc-pop[open] { margin:auto auto 0; width:100%; max-width:100%; padding-bottom:max(16px,env(safe-area-inset-bottom)); }
+}

@@ -54,6 +54,18 @@ window.ConsoleHtmlComments = (() => {
   const quote = a => h("blockquote", { text: a.kind === "text"
     ? [...a.exact].slice(0, 200).join("") : "<" + a.tag + "> " + a.text });
 
+  const escapeText = text => text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+  function safeLink(raw) {
+    const url = raw.trim();
+    if (!url || /[\x00-\x1f\x7f\\]/.test(url) || url.startsWith("//")) return false;
+    if (!url.split(/[/?#]/,1)[0].includes(":")) return true;
+    try {
+      const parsed = new URL(url);
+      return (/^https?:\/\/[^/]/i.test(url) && Boolean(parsed.hostname)) ||
+        (/^mailto:[^/]/i.test(url) && Boolean(parsed.pathname));
+    } catch { return false; }
+  }
+
   // A slot always refers to one original element. Moving or cloning changes its
   // contents; untouched gaps, quotes, script bodies and image URLs stay literal.
   function draft(tree) {
@@ -122,6 +134,49 @@ window.ConsoleHtmlComments = (() => {
       }
       return message;
     }
+    function element(tag, contents, href) {
+      const attr = href ? ' href="' + escapeText(href).replaceAll('"',"&quot;") + '"' : "";
+      const parts = typeof contents === "string" ? [contents] :
+        contents.flatMap(n => ["",{id:n.id,items:[n]}]).concat("");
+      return {id:serial--, opening:"<"+tag+attr+">", parts, closing:"</"+tag+">"};
+    }
+    function insert(node,tag,rows,cols) {
+      const many = (n,build) => Array.from({length:n},(_,i)=>build(i+1));
+      let added;
+      if (tag === "p") added = element(tag,tr("新しい段落","New paragraph"));
+      else if (tag === "table") {
+        const body = many(rows,r=>element("tr",many(cols,c=>element("td",r+"–"+c))));
+        added = element(tag,[element("tbody",body)]);
+      } else added = element(tag,many(3,i=>element("li",tr("項目 ","Item ")+i)));
+      const {slot} = places.get(node);
+      slot.items.splice(slot.items.indexOf(node)+1,0,added);
+      slot.dirty = true;
+      index(root);
+      const ids = [];
+      function collect(n) {
+        ids.push(n.id);
+        for (const part of n.parts) if (typeof part !== "string") part.items.forEach(collect);
+      }
+      collect(added);
+      return {op:"insert",id:node.id,html:added.opening+render(added.parts)+added.closing,ids};
+    }
+    function format(node,range,tag,href) {
+      const {start,end,text,child} = range;
+      const at = 2 * child;
+      const raw = node.parts[at];
+      if (typeof raw !== "string" || raw.includes("<") || !Number.isInteger(child) ||
+          !Number.isInteger(start) || !Number.isInteger(end) || start < 0 ||
+          typeof text !== "string" || start >= end || end > text.length) return;
+      // Decode entities only in a literal text run. Never accept markup from the frame.
+      const decoder = document.createElement("textarea");
+      decoder.innerHTML = raw;
+      if (decoder.value !== text) return;
+      const wrapper = element(tag,escapeText(text.slice(start,end)),href);
+      node.parts.splice(at,1,escapeText(text.slice(0,start)),{id:wrapper.id,items:[wrapper]},escapeText(text.slice(end)));
+      places.get(node).slot.dirty = true;
+      index(root);
+      return {op:"format",id:node.id,wrapper:wrapper.id,range,tag,href};
+    }
     function patches() {
       const result = [];
       function visit(parts) {
@@ -133,7 +188,7 @@ window.ConsoleHtmlComments = (() => {
       visit(root);
       return result;
     }
-    return {nodes,typing,neighbor,render,change,patches};
+    return {nodes,typing,neighbor,render,change,insert,format,patches};
   }
 
   function open(path, name) {
@@ -159,8 +214,122 @@ window.ConsoleHtmlComments = (() => {
     let model, port, selected, saving = false, dirty = false, original = "", generation = 0;
     const edit = btn(tr("編集","Edit"), startEdit);
     edit.disabled = true;
-    const save = btn(tr("保存","Save"), () => persist(false));
-    const undo = btn(tr("元に戻す","Undo"), () => persist(true));
+    let history = [], range, requestNumber = 0;
+    const pop = h("dialog",{class:"hc-pop"});
+    const dismiss = () => pop.close();
+    function popup(title,...content) {
+      pop.replaceChildren(h("div",{class:"hc-actions"},h("strong",{text:title}),
+        btn(tr("閉じる","Close"),dismiss)),...content);
+      pop.setAttribute("aria-label",title);
+      if (!pop.open) pop.showModal();
+      pop.scrollTop = 0;
+    }
+    const bold = btn(tr("太字","Bold"),()=>format("strong"));
+    const emphasis = btn(tr("強調","Emphasis"),()=>format("em"));
+    const link = btn(tr("リンク","Link"),()=>format("a"));
+    const add = btn(tr("挿入","Insert"),insertMenu);
+    const versions = btn(tr("履歴","History"),showHistory);
+    const styles = h("div",{class:"hc-tools",hidden:true},emphasis,bold,link);
+    function selectionChanged(value,insideLink=false) {
+      range = value;
+      link.disabled = insideLink;
+      styles.hidden = !value;
+    }
+    function format(tag) {
+      if (!range || !selected || (tag==="a" && link.disabled)) return;
+      const target=selected, chosen=range;
+      const url=h("input",{type:"url","aria-label":"URL",placeholder:"https://…"});
+      const warning=h("div",{class:"hc-error",role:"alert"});
+      function apply() {
+        const href = url.value.trim();
+        if (tag==="a" && !safeLink(href)) {
+          warning.textContent=tr("URLが無効です。http、https、mailto、#、相対パスを指定してください","Invalid URL. Use http, https, mailto, # or a relative path.");
+          return;
+        }
+        dismiss();
+        if (target!==selected || box.value!==original) return;
+        const msg=model.format(target,chosen,tag,href);
+        if (!msg) {
+          hint.textContent=tr("同じ要素内の文字を選び直してください","Reselect text within one element");
+          return;
+        }
+        dirty=true;
+        choose(target);
+        port.postMessage(msg);
+      }
+      if (tag!=="a") return apply();
+      popup(tr("リンク先","Link URL"),url,warning,btn(tr("リンクを追加","Add link"),apply));
+      url.focus();
+    }
+    function insertMenu() {
+      const number = (name,value) => h("input",{type:"number",min:1,max:20,value,"aria-label":name});
+      const rows=number(tr("行","Rows"),3), cols=number(tr("列","Columns"),2);
+      const warning=h("div",{class:"hc-error",role:"alert"});
+      function insert(tag) {
+        if (tag==="table" && ![rows,cols].every(n=>Number.isInteger(n.valueAsNumber) &&
+            n.valueAsNumber>=1 && n.valueAsNumber<=20)) {
+          warning.textContent=tr("行・列は1〜20の整数です","Use 1–20 rows and columns");
+          return;
+        }
+        dismiss();
+        if (!applyHTML()) return;
+        const msg=model.insert(selected,tag,rows.valueAsNumber,cols.valueAsNumber);
+        dirty=true;
+        port.postMessage(msg);
+        controls();
+      }
+      popup(tr("選択要素の後ろに挿入","Insert after selection"),
+        h("div",{class:"hc-insert"},btn(tr("段落","Paragraph"),()=>insert("p")),
+          btn(tr("箇条書き","Bulleted list"),()=>insert("ul")),
+          btn(tr("番号付きリスト","Numbered list"),()=>insert("ol"))),
+        h("div",{class:"hc-insert"},h("label",{},tr("行","Rows"),rows),"×",
+          h("label",{},tr("列","Columns"),cols),btn(tr("表","Table"),()=>insert("table"))),warning);
+    }
+    function showHistory() {
+      popup(tr("保存前の版（最新20件）","Previous versions (latest 20)"),
+        h("div",{class:"hc-versions"},...history.map(v=>btn(
+          new Date(v.time).toLocaleString()+" · "+v.size.toLocaleString()+" B",
+          ()=>preview({version:v.id})))));
+    }
+    async function preview(action) {
+      if (saving) return;
+      if (!action && !applyHTML()) return;
+      const body={path,revision,...(action || {patches:model.patches()})};
+      const title=action ? tr("現在の版 → 復元後","Current → restored") : tr("元ファイル → 保存後","Current → proposed");
+      const epoch=generation, request=++requestNumber;
+      popup(title,h("p",{text:tr("差分を取得中…","Loading changes…")}));
+      try {
+        const data=await api(endpoint+"/edit",{method:"POST",body:{...body,preview:true}});
+        if (request!==requestNumber || epoch!==generation || !pop.open || pop.getAttribute("aria-label")!==title) return;
+        const confirm=btn(action ? tr("この版に戻す","Restore") : tr("保存を確定","Confirm save"),
+          ()=>persist(body,!!action));
+        confirm.disabled=!data.diff;
+        popup(title,h("pre",{class:"hc-diff",text:data.diff || tr("変更なし","No changes")}),
+          data.truncated ? h("p",{text:tr("大きな差分のため最初の変更付近のみ表示します","Showing the first change only")}) : null,
+          action && pending() ? h("p",{text:tr("復元すると未保存の変更は破棄されます","Restoring discards unsaved changes")}) : null,
+          confirm);
+      } catch (err) {
+        if (request===requestNumber && epoch===generation && pop.open) { dismiss(); error.textContent=err.message; }
+      }
+    }
+    async function persist(body,revert) {
+      if (saving || (revert && !discard())) return;
+      dismiss();
+      saving = true;
+      controls();
+      editingBar.inert = stage.inert = panel.inert = true;
+      try {
+        await api(endpoint+"/edit",{method:"POST",body});
+        leave(true);
+      } catch (err) {
+        error.textContent = err.message;
+      } finally {
+        saving = editingBar.inert = stage.inert = panel.inert = false;
+        controls();
+      }
+    }
+    const save = btn(tr("保存","Save"), () => preview(null));
+    const undo = btn(tr("元に戻す","Undo"), () => preview({undo:true}));
     const back = btn(tr("コメントに戻る","Back to comments"), () => leave(false));
     const up = btn("↑", () => change("up"));
     const down = btn("↓", () => change("down"));
@@ -170,7 +339,7 @@ window.ConsoleHtmlComments = (() => {
     down.title = tr("下へ","Move down");
     const markup = btn("HTML", () => { panel.classList.add("shown"); box.focus(); });
     const tools = h("div",{class:"hc-tools",hidden:true},up,down,
-      btn(tr("複製","Duplicate"),()=>change("duplicate")),markup,
+      btn(tr("複製","Duplicate"),()=>change("duplicate")),markup,add,
       btn(tr("削除","Delete"),()=>change("remove")));
     const hint = h("span",{role:"status"});
     const box = h("textarea",{"data-ephemeral":"",spellcheck:"false",rows:12,
@@ -180,10 +349,11 @@ window.ConsoleHtmlComments = (() => {
       h("strong",{text:box.getAttribute("aria-label")}),box,
       h("div",{class:"hc-actions"},btn(tr("キャンセル","Cancel"),()=>{
         box.value = original;
+        error.textContent = "";
         panel.classList.remove("shown");
         controls();
       }),apply));
-    const editingBar = h("div",{class:"hc-bar hc-edit",hidden:true},back,undo,save,tools,hint);
+    const editingBar = h("div",{class:"hc-bar hc-edit",hidden:true},back,undo,versions,save,tools,styles,hint);
     const pending = () => dirty || box.value !== original;
     function controls() {
       save.disabled = saving || !pending();
@@ -192,10 +362,24 @@ window.ConsoleHtmlComments = (() => {
     }
     box.addEventListener("input", controls);
     function applyHTML() {
-      if (!apply.disabled && selected) change("html",box.value);
+      if (!apply.disabled && selected) {
+        const template = document.createElement("template");
+        template.innerHTML = box.value;
+        for (const a of template.content.querySelectorAll("a,area")) {
+          if (["href","xlink:href"].some(k=>a.hasAttribute(k) && !safeLink(a.getAttribute(k)))) {
+            error.textContent = tr("リンク先を確認してください","Invalid URL in HTML");
+            panel.classList.add("shown");
+            return false;
+          }
+        }
+        error.textContent = "";
+        change("html",box.value);
+      }
       panel.classList.remove("shown");
+      return true;
     }
     function choose(node,canType) {
+      selectionChanged(null);
       selected = node;
       tools.hidden = !node;
       panel.hidden = !node?.closing;
@@ -203,14 +387,14 @@ window.ConsoleHtmlComments = (() => {
       original = box.value;
       controls();
       if (!node) return;
-      hint.textContent = canType ? tr("文字を直接編集できます","Edit text in place") : "";
+      hint.textContent = canType ? tr("文字を選択して書式を変更","Select text to format") : "";
       up.disabled = !model.neighbor(node,-1);
       down.disabled = !model.neighbor(node,1);
       markup.disabled = !node.closing;
     }
     function change(op,html) {
       if (!selected || saving) return;
-      if (op !== "html" && box.value !== original) applyHTML();
+      if (op !== "html" && box.value !== original && !applyHTML()) return;
       const msg = model.change(selected,op,html);
       dirty = true;
       port.postMessage(msg);
@@ -228,7 +412,13 @@ window.ConsoleHtmlComments = (() => {
           return;
         }
         const node = model.nodes.get(data.id);
+        if (Object.hasOwn(data,"range")) {
+          if (node && node!==selected && box.value===original) choose(node);
+          selectionChanged(node && node===selected ? data.range : null, data.linked);
+          return;
+        }
         if (typeof data.text === "string") {
+          selectionChanged(null);
           if (node !== selected || !node?.closing || node.parts.length !== 1 ||
               typeof node.parts[0] !== "string" || node.parts[0].includes("<")) return;
           const value = data.text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
@@ -239,7 +429,7 @@ window.ConsoleHtmlComments = (() => {
           controls();
           return;
         }
-        if (box.value !== original) applyHTML();
+        if (box.value !== original && !applyHTML()) return;
         choose(model.nodes.get(data.id),data.canType);
         if (!node) hint.textContent = tr("自動生成された要素などは編集できません","This element cannot be edited");
       };
@@ -255,6 +445,8 @@ window.ConsoleHtmlComments = (() => {
         model = draft(info.tree);
         revision = info.revision;
         error.textContent = "";
+        history = info.history || [];
+        versions.disabled = !history.length;
         undo.disabled = !info.canUndo;
         hint.textContent = tr("編集する要素をタップ","Select an element");
         choose(null);
@@ -285,28 +477,11 @@ window.ConsoleHtmlComments = (() => {
       generation++;
       if (dialog.open) poll();
     }
-    async function persist(revert) {
-      if (saving || (revert && !discard())) return;
-      if (!revert) applyHTML();
-      const body = {path,revision,...(revert ? {undo:true} : {patches:model.patches()})};
-      saving = true;
-      controls();
-      editingBar.inert = stage.inert = panel.inert = true;
-      try {
-        await api(endpoint+"/edit",{method:"POST",body});
-        leave(true);
-      } catch (err) {
-        error.textContent = err.message;
-      } finally {
-        saving = editingBar.inert = stage.inert = panel.inert = false;
-        controls();
-      }
-    }
     const bar = h("div", { class: "hc-bar" }, h("strong", { text: name }), text, pick, toggle, edit,
         h("a", { class: "btn", text: tr("スレッド", "Thread"), href: "/#focus/" + thread, target: "_blank", rel: "noopener" }),
         btn(tr("閉じる", "Close"), () => { if (discard()) dialog.close(); }));
     const dialog = h("dialog", { class: "hc-dialog", "aria-label": name },
-      bar, editingBar,
+      bar, editingBar, pop,
       working, error, h("div", { class: "hc-main" }, stage, side, panel));
 
     function show(visible) {

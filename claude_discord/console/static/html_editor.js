@@ -34,6 +34,23 @@
     }
     send({id, canType});
   }
+  document.addEventListener("selectionchange", () => {
+    if (!allowed) return;
+    const selection = getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed) return;
+    const r = selection.getRangeAt(0);
+    const run = r.startContainer;
+    const node = run.parentElement;
+    if (run !== r.endContainer || run.nodeType !== 3 || !keys.has(node)) {
+      send({range:null});
+      return;
+    }
+    let child = 0;
+    for (let prev = run.previousSibling; prev; prev=prev.previousSibling)
+      if (prev.nodeType===1) child++;
+    send({id:keys.get(node),range:{text:run.data,start:r.startOffset,end:r.endOffset,child},
+      linked:!!node.closest("a")});
+  });
   addEventListener("click", event => {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -80,6 +97,39 @@
       }
       const node = nodes.get(data.id);
       if (!node) return;
+      if (data.op === "insert") {
+        select(null);
+        const template = document.createElement("template");
+        template.innerHTML = data.html;
+        const root = template.content.firstElementChild;
+        const all = [root,...root.querySelectorAll("*")];
+        all.forEach((el,i) => {
+          bind(el,data.ids[i]);
+          if (!el.children.length) allowed.add(data.ids[i]);
+        });
+        node.after(root);
+        select(root);
+        root.scrollIntoView({block:"nearest"});
+        return;
+      }
+      if (data.op === "format") {
+        const {child,start,end,text} = data.range;
+        const run = child ? node.children[child-1]?.nextSibling : node.firstChild;
+        if (run?.nodeType !== 3 || run.data !== text) return;
+        select(null);
+        allowed.delete(data.id);
+        const wrapper=document.createElement(data.tag);
+        if (data.href) wrapper.setAttribute("href",data.href);
+        const r=document.createRange();
+        r.setStart(run,start);
+        r.setEnd(run,end);
+        r.surroundContents(wrapper);
+        bind(wrapper,data.wrapper);
+        allowed.add(data.wrapper);
+        getSelection()?.removeAllRanges();
+        select(node);
+        return;
+      }
       if (data.op === "html") {
         const focused = active === node;
         if (focused) select(null);

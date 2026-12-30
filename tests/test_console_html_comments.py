@@ -392,3 +392,92 @@ async def test_edit_rejects_changes_by_agent_and_mismatched_view(review):
     body = {"path": REF, "revision": rev, "patches": [[0, "<p>human</p>"]]}
     assert (await client.post(EDIT, headers=WRITE, json=body)).status == 409
     assert file.read_bytes() == b"<p>agent</p>"
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        "javascript:alert(1)",
+        "java&#9;script:x",
+        "&#x4a;AVASCRIPT:x",
+        "data:text/html,x",
+        "//host",
+        r"\evil",
+        "file:///tmp",
+        "vbscript:bad",
+    ],
+)
+async def test_reject_unsafe_links_in_preview_and_save(review, href):
+    client, _, file, _ = review
+    file.write_bytes(b"<p>ok</p>")
+    body = {
+        "path": REF,
+        "revision": hashlib.sha256(file.read_bytes()).hexdigest(),
+        "patches": [[0, f'<p><a href="{href}">ok</a></p>']],
+    }
+    for extra in [{"preview": True}, {}]:
+        assert (await client.post(EDIT, headers=WRITE, json={**body, **extra})).status == 400
+    assert file.read_bytes() == b"<p>ok</p>"
+
+
+async def test_insert_diff_history_restore_and_conflict(review):
+    client, _, file, deliver = review
+    file.write_bytes(b"<p>start</p>\r\n<script>chart()</script>")
+    original = file.read_bytes()
+
+    async def post(**opts):
+        body = {"path": REF, "revision": hashlib.sha256(file.read_bytes()).hexdigest(), **opts}
+        return await client.post(EDIT, headers=WRITE, json=body)
+
+    links = "".join(
+        f'<a href="{url}">link</a>'
+        for url in ["https://example.org", "http://a", "mailto:a@b", "#a", "../file", "/path"]
+    )
+    insert = (
+        "<p>start</p><p>" + links + "</p><ul><li>X</li></ul><ol><li>Y</li></ol>"
+        "<table><tbody><tr><td>A</td></tr></tbody></table>"
+    )
+    patches = [[0, insert]]
+    diff = await (await post(patches=patches, preview=True)).json()
+    assert "table" in diff["diff"] and file.read_bytes() == original
+    assert (await post(patches=patches)).status == 200
+    assert file.read_bytes() == original.replace(b"<p>start</p>", insert.encode())
+    for i in range(21):
+        assert (await post(patches=[[0, f"<p>{i}</p>"]])).status == 200
+    meta = await (await client.get(EDIT, params={"path": REF}, headers=AUTH)).json()
+    assert len(meta["history"]) == 20
+    old = meta["history"][-1]
+    assert old["size"] > 0 and old["time"] > 0
+    version = old["id"]
+    diff = await (await post(version=version, preview=True)).json()
+    assert "<p>0</p>" in diff["diff"] and file.read_bytes().startswith(b"<p>20</p>")
+    assert (await post(version=version)).status == 200
+    assert file.read_bytes().startswith(b"<p>0</p>")
+    assert (await post(version=version, revision=meta["revision"])).status == 409
+    assert (await post(patches=patches, preview=True, revision=meta["revision"])).status == 409
+    assert (await post(version="../../escape")).status == 400
+    assert (await post(undo=True)).status == 200
+    assert file.read_bytes().startswith(b"<p>20</p>")
+    deliver.assert_not_awaited()
+
+
+async def test_legacy_snapshot_and_history_symlinks(review):
+    from claude_discord.console.html_edit import _backup, _folder, digest
+
+    client, _, file, _ = review
+    rev = digest(file.read_bytes())
+    _backup(file).write_bytes(rev.encode() + b"<p>old</p>")
+    body = {"path": REF, "revision": rev, "version": "legacy"}
+    data = await (await client.get(EDIT, params={"path": REF}, headers=AUTH)).json()
+    assert data["history"][0]["id"] == "legacy" and data["canUndo"]
+    assert (await client.post(EDIT, headers=WRITE, json=body)).status == 200
+    assert file.read_bytes() == b"<p>old</p>"
+    folder = _folder(file)
+    snap = next(folder.iterdir())
+    snap.unlink()
+    snap.symlink_to(file)
+    assert (await client.get(EDIT, params={"path": REF}, headers=AUTH)).status == 400
+    snap.unlink()
+    folder.rmdir()
+    folder.symlink_to(file.parent, target_is_directory=True)
+    assert (await client.get(EDIT, params={"path": REF}, headers=AUTH)).status == 400
