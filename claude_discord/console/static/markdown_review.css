@@ -3,7 +3,7 @@
 .hc-paper :is(h1,h2,h3) { line-height:1.4; margin:1.4em 0 .5em; }
 .hc-paper h1 { font-size:1.75rem; margin-top:0; }
 .hc-paper h2 { font-size:1.35rem; border-bottom:1px solid #8899aa66; padding-bottom:.3em; }
-.hc-paper a { color:light-dark(#16679b,#89cafa); }
+.hc-paper a { text-decoration:underline; color:light-dark(#16679b,#89cafa); }
 .hc-paper :is(pre,code,th) { background:#8899aa22; border-radius:4px; padding:.15em .3em; }
 .hc-paper :is(pre,table) { display:block; overflow:auto; }
 .hc-paper pre { padding:1em; }
@@ -18,7 +18,7 @@
 .hc-studio .hc-markdown { max-width:890px; margin:auto; box-shadow:0 4px 18px #0002; }
 .hc-studio .hc-paper { zoom:var(--scale,1); }
 .hc-studio:not(.hc-preview) .hc-paper>[data-block] { cursor:pointer; border-radius:3px; }
-.hc-studio:not(.hc-preview) .hc-paper>[data-block]:hover { outline:1px dashed #438eac; outline-offset:4px; }
+.hc-studio:not(.hc-preview) .hc-paper>[data-block]:is(:hover,:focus-visible) { outline:1px dashed #438eac; outline-offset:4px; }
 .hc-studio:not(.hc-preview) .hc-paper>[data-block].hc-selected { outline:2px solid #279487; outline-offset:4px; background:#31988c14; }
 .hc-studio .hc-paper>.hc-match { background:#edb22a40; }
 .hc-markdown-dialog .hc-codearea { margin-top:6px; }

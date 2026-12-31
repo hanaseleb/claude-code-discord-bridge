@@ -1275,7 +1275,8 @@ function messageNode(m) {
       : null;
     body.append(h("div", { class: "file" }, remote
       ? h("a", { href: a.url, target: "_blank", rel: "noopener noreferrer", text: `📎 ${a.filename}` })
-      : h("span", { text: `📎 ${a.filename}` }), look, look ? P.copyButton(() => P.fetchBlob(a.url)) : null));
+      : h("span", { text: `📎 ${a.filename}` }), look, look ? P.copyButton(() => P.fetchBlob(a.url)) : null,
+      !remote && !m.content?.includes(a.url) ? window.ConsoleHtmlComments?.attachment(a.url, a.filename, m.attachments) : null));
   }
   if ((m.actions || []).length) body.append(actionRow(m));
   return h("div", { class: `msg ${kind}` },

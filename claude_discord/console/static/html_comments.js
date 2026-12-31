@@ -16,20 +16,20 @@ window.ConsoleHtmlComments = (() => {
     } catch { return null; }
   }
 
-  function button(path, name) {
+  function button(path, name, attachments) {
     if (!enabled() || !owner(path)) return null;
-    const action = btn("💬 " + tr("コメント", "Comments"), () => open(path, name));
+    const action = btn("💬 " + tr("コメント", "Comments"), () => open(path, name, attachments));
     action.title = name;
     return action;
   }
 
   // Deep links can render before the preview settings arrive.
-  function attachment(path, name) {
+  function attachment(path, name, attachments) {
     if (!owner(path)) return null;
-    if (enabled()) return button(path, name);
+    if (enabled()) return button(path, name, attachments);
     const slot = h("span", { hidden: true });
     (settings ||= window.ConsoleDevPreview.load().catch(() => {})).then(() => {
-      slot.replaceWith(button(path, name) || "");
+      slot.replaceWith(button(path, name, attachments) || "");
     });
     return slot;
   }
@@ -218,7 +218,7 @@ window.ConsoleHtmlComments = (() => {
     return {nodes,typing,neighbor,render,change,insert,format,patches,ancestors};
   }
 
-  function open(path, name) {
+  function open(path, name, attachments) {
     const thread = owner(path);
     if (!enabled() || !thread) return;
     const markdown = /\.(?:md|markdown)$/i.test(decodeURIComponent(path));
@@ -304,7 +304,7 @@ window.ConsoleHtmlComments = (() => {
           return;
         }
         dismiss();
-        if (!applyHTML()) return;
+        if (!applySource()) return;
         if (!selected) return;
         if (markdown) return applyMarkdown(model.change(selected,"insert",
           model.insert(tag,rows.valueAsNumber,cols.valueAsNumber)));
@@ -329,7 +329,7 @@ window.ConsoleHtmlComments = (() => {
     }
     async function preview(action) {
       if (saving) return;
-      if (!action && !applyHTML()) return;
+      if (!action && !applySource()) return;
       const body={path,revision,...action};
       if (markdown && !action) body.markdown=model.source;
       else if (!action) {
@@ -497,9 +497,8 @@ window.ConsoleHtmlComments = (() => {
       }
       if (markdown) {
         const {node,text}=match;
-        const next=all ? model.source.replaceAll(needle,()=>value) : text.slice(0,start)+value+text.slice(end);
-        const target=all ? {id:node.id,start:0,end:model.source.length} : node;
-        applyMarkdown(model.change(target,"edit",next));
+        if (all) applyMarkdown(model.replaceAll(groups,needle,value));
+        else applyMarkdown(model.change(node,"edit",text.slice(0,start)+value+text.slice(end)));
         return find();
       }
       const values=[];
@@ -520,7 +519,7 @@ window.ConsoleHtmlComments = (() => {
     query.oninput=()=>{ current=0; find(); };
     query.onkeydown=e=>{ if (e.key==="Enter" && !e.isComposing) find(e.shiftKey ? -1 : 1); };
     function display(next) {
-      if (block.disabled || !applyHTML()) return;
+      if (block.disabled || !applySource()) return;
       if (tab==="find" && next!=="find") {
         if (markdown) frame.querySelector(".hc-match")?.classList.remove("hc-match");
         else port.postMessage({op:"locate"});
@@ -567,7 +566,7 @@ window.ConsoleHtmlComments = (() => {
     const opening=h("code"), closing=h("code");
     const box=h("textarea",{"data-ephemeral":"",spellcheck:"false",rows:10,
       "aria-label":markdown ? tr("Markdownを編集","Edit Markdown") : tr("タグの内側のHTMLを編集","Edit HTML between the tags")});
-    const apply=btn(tr("適用","Apply"),applyHTML);
+    const apply=btn(tr("適用","Apply"),applySource);
     const pretty=btn(tr("整形","Format HTML"),()=>{
       // Only indent whitespace between block siblings. Preserve text, inline and raw content.
       const block=/^(?:address|article|aside|blockquote|div|footer|header|h[1-6]|main|nav|ol|ul|li|p|section|table|thead|tbody|tr|td|th)$/;
@@ -635,13 +634,14 @@ window.ConsoleHtmlComments = (() => {
       const decoder=document.createElement("template");
       let i=0;
       for (const n of model.nodes.values()) {
-        if (!/^h[1-6]$/.test(n.tag) || (!markdown && (!/^h[1-3]$/.test(n.tag) || (n.id>=0 && !present?.has(n.id))))) continue;
+        if (!(markdown ? /^h[1-6]$/ : /^h[1-3]$/).test(n.tag)) continue;
+        if (!markdown && n.id>=0 && !present?.has(n.id)) continue;
         if (!markdown) decoder.innerHTML=model.render(n.parts);
         const label=(markdown ? n.element : decoder.content).textContent.trim().slice(0,160) || n.tag;
         i++;
         if (!label.toLowerCase().includes(q)) continue;
         const item=btn(label,()=>{
-          if (!markdown && !applyHTML()) return;
+          if (!markdown && !applySource()) return;
           nav.classList.remove("open");
           if (markdown) selectMarkdown(n,true);
           else port?.postMessage({op:"select",id:n.id,center:true});
@@ -674,11 +674,12 @@ window.ConsoleHtmlComments = (() => {
     function magnify(value) {
       zoom=Math.min(200,Math.max(50,value));
       scale.textContent=zoom+"%";
+      scale.setAttribute("aria-label",scale.textContent+" · "+scale.title);
       stage.style.setProperty("--scale",String(zoom/100));
       positionTools();
     }
     function viewMode(on) {
-      if (on && (!applyHTML() || block.disabled)) return;
+      if (on && (!applySource() || block.disabled)) return;
       if (on) {
         nav.classList.remove("open");
         closeSheet();
@@ -775,7 +776,7 @@ window.ConsoleHtmlComments = (() => {
       }
     }
     async function travel(direction) {
-      if (replaying || saving || block.disabled || !applyHTML()) return;
+      if (replaying || saving || block.disabled || !applySource()) return;
       const next=cursor+direction;
       if (next<0 || next>journal.length) return;
       if (markdown) {
@@ -832,7 +833,7 @@ window.ConsoleHtmlComments = (() => {
       badge.classList.toggle("dirty",total>0);
     }
     box.addEventListener("input", controls);
-    function applyHTML() {
+    function applySource() {
       if (markdown) {
         if (selected && box.value!==original) applyMarkdown(model.change(selected,"edit",box.value));
         if (!tab) right.classList.remove("open");
@@ -890,7 +891,7 @@ window.ConsoleHtmlComments = (() => {
         if (!present.has(ancestor.id)) continue;
         if (crumbs.childElementCount) crumbs.append(" › ");
         const chip=btn(ancestor.tag,()=>{
-          if (applyHTML()) { right.classList.add("open"); port.postMessage({op:"select",id:ancestor.id,quiet:true}); }
+          if (applySource()) { right.classList.add("open"); port.postMessage({op:"select",id:ancestor.id,quiet:true}); }
         });
         if (ancestor===node) chip.setAttribute("aria-current","true");
         crumbs.append(chip);
@@ -911,7 +912,7 @@ window.ConsoleHtmlComments = (() => {
     }
     function change(op,html) {
       if (!selected || saving) return;
-      if (op !== "html" && box.value !== original && !applyHTML()) return;
+      if (op !== "html" && box.value !== original && !applySource()) return;
       if (markdown) return applyMarkdown(model.change(selected,op));
       const msg = model.change(selected,op,html);
       dirty = true;
@@ -956,7 +957,7 @@ window.ConsoleHtmlComments = (() => {
           controls();
           return;
         }
-        if (box.value !== original && !applyHTML()) return;
+        if (box.value !== original && !applySource()) return;
         choose(model.nodes.get(data.id),data.canType);
         if (!node) {
           error.dataset.selection="true";
@@ -1256,7 +1257,7 @@ window.ConsoleHtmlComments = (() => {
       } else if (tag==="a") {
         value="["+text.replaceAll("]","\\]")+"]("+href.replaceAll(" ","%20").replaceAll("(","%28").replaceAll(")","%29")+")";
       } else {
-        const fence=tag==="code" ? "`".repeat(1+Math.max(0,...(text.match(/`+/g)||[]).map(s=>s.length))) :
+        const fence=tag==="code" ? "`".repeat(1+(text.match(/`+/g)||[]).reduce((n,s)=>Math.max(n,s.length),0)) :
           tag==="strong" ? "**" : "*";
         const pad=tag==="code" && /^`|`$/.test(text) ? " " : "";
         value=fence+pad+text+pad+fence;
@@ -1284,7 +1285,7 @@ window.ConsoleHtmlComments = (() => {
       if (box.value!==original && selected!==node) {
         // Applying a draft may split a block and shift the clicked block's index.
         const offset=node.start, delta=model.source.length, later=node.start>selected.start;
-        applyHTML();
+        applySource();
         const start=offset+(later ? model.source.length-delta : 0);
         node=[...model.nodes.values()].find(n=>n.start<=start && n.end>=start);
         if (!node) return;
@@ -1298,6 +1299,14 @@ window.ConsoleHtmlComments = (() => {
       headings();
       if (!model.source.trim()) choose(model.nodes.get(0));
       view.addEventListener("scroll",positionTools);
+      view.addEventListener("keydown",e=>{
+        if (!model || previewing || (e.key!=="Enter" && e.key!==" ")) return;
+        const el=e.target.closest("[data-block]");
+        if (!el) return;
+        e.preventDefault();
+        selectMarkdown(model.nodes.get(Number(el.dataset.block)));
+        openSheet(true);
+      });
       view.addEventListener("click",e=>{
         const el=e.target.closest("[data-block]");
         if (!el || !model || previewing) return;
@@ -1306,7 +1315,8 @@ window.ConsoleHtmlComments = (() => {
       const selectText=()=>{
         const sel=window.getSelection();
         if (!model || previewing || !sel?.rangeCount || sel.isCollapsed || box.value!==original) return;
-        const el=sel.getRangeAt(0).startContainer.parentElement?.closest("[data-block]");
+        const first=sel.getRangeAt(0).startContainer;
+        const el=(first.nodeType===Node.ELEMENT_NODE ? first : first.parentElement)?.closest("[data-block]");
         if (!el || !body.contains(el) || !el.contains(sel.focusNode) || !el.contains(sel.anchorNode)) return;
         const node=model.nodes.get(Number(el.dataset.block));
         selectMarkdown(node);
@@ -1326,13 +1336,14 @@ window.ConsoleHtmlComments = (() => {
 
     function renderMarkdown(container, source, mapBlocks) {
       const fragment = ConsolePreview.markdown(source, mapBlocks);
-      for (const img of fragment.querySelectorAll("img")) {
-        const url = ConsolePreview.imageTarget(img.dataset.pvSrc, {url:path});
-        img.removeAttribute("data-pv-src");
-        img.referrerPolicy = "no-referrer";
-        if (url) img.src = url;
+      for (const a of fragment.querySelectorAll("a[href]")) {
+        a.title=a.getAttribute("href");
+        a.removeAttribute("href");
       }
       container.replaceChildren(fragment);
+      for (const img of container.querySelectorAll("img[data-pv-src]")) {
+        ConsolePreview.loadImage(img,{url:path,attachments},()=>dialog.open && container.contains(img));
+      }
     }
 
     // One frame loaded by URL: iOS Safari left a srcdoc frame nested in a sandboxed frame blank.
@@ -1354,7 +1365,6 @@ window.ConsoleHtmlComments = (() => {
         overlay?.close();
         const body = h("div", {class:"hc-paper"});
         const view = h("div", {class:"hc-markdown",tabindex:0},body);
-        view.addEventListener("click", e => { if (e.target.closest("a")) e.preventDefault(); });
         frame = view;
         stage.replaceChildren(view);
         if (model) {

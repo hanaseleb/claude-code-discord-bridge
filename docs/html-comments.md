@@ -1,8 +1,37 @@
-# Comment on a delivered HTML file
+# Comment on a delivered HTML or Markdown file
 
-**HTML comments is off by default.** Turn on **Development preview → HTML comments**
-in the Console. Choose **Comments** beside an agent's HTML attachment in the conversation
-or in Deliverables. This view runs scripts. Use **Preview** for the scriptless view.
+**HTML / Markdown comments is off by default.** Turn it on under **Development preview**
+in the Console. Choose **Comments** beside a thread-owned attachment in the conversation,
+in Deliverables or on a decision card. HTML runs scripts in this view. Use **Preview**
+for a scriptless HTML view. Markdown always displays raw HTML as text.
+
+## Markdown attachments
+
+Use a UTF-8 `.md` or `.markdown` file up to 10 MiB. The ownership, comment, reply,
+resolution and agent API rules below apply to both formats. The Console renders Markdown
+with its preview parser (markdown-it with `html: false`, then DOMPurify). It never loads
+Markdown into the scripted HTML frame. The HTML-only `/view` endpoint returns 404.
+The preview's image URL restrictions apply. Relative images work best when the
+conversation includes the matching sibling attachment. Links stay inactive while reviewing.
+
+**Edit** opens the same heading list, document and inspector. Select a block and change
+its Markdown in the right panel. On a phone, tap **Markdown** on the floating toolbar
+to open the bottom sheet. The line numbers refer to the current draft. A list, table,
+fenced code block or quotation is edited as a unit. The editor uses the top-level
+token's line range and keeps surrounding blank lines. **Apply** renders the draft again,
+so a change can split or merge blocks. You can move, duplicate or delete a block.
+
+Select characters in the source to apply **Emphasis**, **Bold**, **Code** or **Link**.
+For a unique literal match, you can also select text directly in the document.
+Include the Markdown delimiters when clearing formatting. **Insert** adds a paragraph,
+bulleted list, numbered list or table after the current block. **Find** searches the
+source of visible blocks, including Markdown punctuation. Reference definitions outside
+those blocks stay untouched. HTML-specific controls for tags, attributes and CSS are hidden.
+
+Undo and redo work on unsaved source edits. **Save** shows the source diff before
+**Confirm save**. The two formats share revision checks, history limits and restore
+operations. An external edit causes a conflict even if only a different block changed.
+The settings key and URLs retain the name `html-comments` for compatibility.
 
 ## Ask for a change
 
@@ -24,8 +53,8 @@ or in Deliverables. This view runs scripts. Use **Preview** for the scriptless v
 4. Choose **Resolve** when satisfied. Only a person can resolve a comment. Replying to a
    resolved comment reopens it and sends the new request to the agent.
 
-The open view checks for updates about every 2.5 seconds. When the HTML bytes change,
-the document runs again. The Console keeps your draft and its quote and restores your
+The open view checks for updates about every 2.5 seconds. When the file changes,
+the Console reloads the document. The Console keeps your draft and its quote and restores your
 approximate scroll position. Changes to an image alone do not trigger a reload.
 Comments belong to the delivered file URL. Sending a new attachment creates a separate review.
 
@@ -37,7 +66,7 @@ go under **Lost their place** too. An identical replacement in the same slot is
 indistinguishable from the original. Check highlights after reordering duplicate rows or
 charts without text.
 
-## Edit without starting an agent turn
+## Edit HTML without starting an agent turn
 
 Choose **Edit**. Filter headings on the left to jump to a section. The right panel
 contains element details and inline CSS. On a phone, open the heading drawer from
@@ -85,7 +114,7 @@ without a matching end tag (except void elements) have no editable range. Newly
 inserted markup becomes selectable on reopening. The editor reserves `data-hc-id` and `data-hc-style`
 and bounds parsing to 100,000 elements and 180 levels of nesting.
 
-## Prepare a file
+## Prepare an HTML file
 
 Use an agent-delivered `.html` or `.htm` file up to 10 MiB. Larger files return HTTP 413
 and open only in the script-free 👁 preview. The whole document is reloaded after each
@@ -101,7 +130,7 @@ image may be up to 2 MiB. The Console can insert **8 MiB of encoded data URLs in
 counting every occurrence, even repeated references to the same image. References that
 do not fit stay unchanged and may appear broken.
 
-## What scripts can do
+## What HTML scripts can do
 
 The [scripted frame](adr/0057-scripted-frame-for-html-comments.md) allows inline scripts
 and dynamic evaluation for interactive reports. The document loads by URL into one frame

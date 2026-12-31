@@ -174,12 +174,12 @@ window.ConsolePreview = (() => {
     return fragment;
   }
 
-  async function loadImage(img, context, shade) {
+  async function loadImage(img, context, active) {
     const src = imageTarget(img.dataset.pvSrc, context);
     img.removeAttribute("data-pv-src");
     img.referrerPolicy = "no-referrer";
     const failed = () => {
-      if (current === shade && img.isConnected) img.replaceWith(h("span", {
+      if (active() && img.isConnected) img.replaceWith(h("span", {
         class: "pv-image-missing", role: "img", text: `${img.alt || "Image"} — ${L().imageFailed}`,
       }));
     };
@@ -192,7 +192,7 @@ window.ConsolePreview = (() => {
           const reader = new FileReader(); reader.onload = () => resolve(reader.result);
           reader.onerror = reject; reader.readAsDataURL(blob);
         });
-        if (current === shade && img.isConnected) img.src = data;
+        if (active() && img.isConnected) img.src = data;
       } else img.src = src;
     } catch { failed(); }
   }
@@ -263,7 +263,7 @@ window.ConsolePreview = (() => {
     let showSource = false;
     const draw = () => {
       body.replaceChildren(showSource ? pre(data.text) : rendered(k, data.text, name));
-      for (const img of body.querySelectorAll("img[data-pv-src]")) loadImage(img, context, shade);
+      for (const img of body.querySelectorAll("img[data-pv-src]")) loadImage(img, context, () => current === shade);
       if (data.cut) body.prepend(h("p", { class: "pv-note", text: L().cut(sizeText(MAX_BYTES)) }));
     };
     const full = h("button", { class: "btn pv-fullscreen-toggle", type: "button", text: L().fullscreen, "aria-pressed": "false" });
@@ -298,5 +298,5 @@ window.ConsolePreview = (() => {
     return res.blob();
   }
 
-  return { kind, open, fetchBlob, copyButton, ensureMarkdown, markdown, imageTarget, get label() { return L().preview; } };
+  return { kind, open, fetchBlob, copyButton, ensureMarkdown, markdown, loadImage, get label() { return L().preview; } };
 })();

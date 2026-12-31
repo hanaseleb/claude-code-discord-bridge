@@ -32,6 +32,7 @@ window.ConsoleMarkdownDraft = (initial, tr) => {
       const node = {id, element, tag:element.localName, first:first+1, last, start, end:start+raw.length, raw};
       nodes.set(id,node);
       element.dataset.block = id;
+      element.tabIndex = 0;
     });
   }
 
@@ -65,10 +66,24 @@ window.ConsoleMarkdownDraft = (initial, tr) => {
     if (before !== after) return {op:"markdown",start,before,after,id,previous:node.id};
   }
 
+  // Replace only the ranges counted by Find. Preserve hidden reference definitions
+  // and mixed line endings between them.
+  function replaceAll(groups,needle,value) {
+    const first=groups[0].node, last=groups.at(-1).node;
+    let cursor=first.start;
+    const chunks=[];
+    for (const {node,text} of groups) {
+      chunks.push(source.slice(cursor,node.start),text.replaceAll(needle,()=>value));
+      cursor=node.end;
+    }
+    const before=source.slice(first.start,last.end), after=chunks.join("");
+    if (before!==after) return {op:"markdown",start:first.start,before,after,id:first.id,previous:first.id};
+  }
+
   function replay(msg, forward) {
     const {start,before,after} = msg;
     const [from,to] = forward ? [before,after] : [after,before];
     source = source.slice(0,start) + to + source.slice(start+from.length);
   }
-  return {nodes,mount,neighbor,insert,change,replay,get source(){return source;},get dirty(){return source!==initial;}};
+  return {nodes,mount,neighbor,insert,change,replaceAll,replay,get source(){return source;},get dirty(){return source!==initial;}};
 };

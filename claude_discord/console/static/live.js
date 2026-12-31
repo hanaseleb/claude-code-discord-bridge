@@ -172,7 +172,7 @@
           look.addEventListener("click", () => P.open(fileName(href), () => fetchFile(href),
             () => download(href), { url: href, attachments }));
           row.append(look, P.copyButton(() => fetchFile(href)));
-          const comments = window.ConsoleHtmlComments?.attachment(href, fileName(href));
+          const comments = window.ConsoleHtmlComments?.attachment(href, fileName(href), attachments);
           if (comments) look.after(comments);
         }
         const btn = el("button", "btn", `📎 ${L.download} ${fileName(href)}`);

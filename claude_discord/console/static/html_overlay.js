@@ -1,4 +1,4 @@
-(() => {
+(function attach(view, callback) {
   'use strict';
 
   function findQuote(text, {exact, prefix = '', suffix = '', start = 0}) {
@@ -25,10 +25,11 @@
 
   // In the Console, attach from the parent to a scriptless Markdown document.
   // In HTML the relay injects this file inline before document scripts.
-  if (document.currentScript?.src) window.ConsoleDocumentOverlay = attach;
-  else attach();
+  if (!view && document.currentScript?.src) {
+    window.ConsoleDocumentOverlay = attach;
+    return;
+  }
 
-  function attach(view, callback) {
   const host = window.top;
   const post = host.postMessage.bind(host);
   const send = callback || (data => post(data, '*'));
@@ -130,7 +131,9 @@
     const bounds = rect(element.getBoundingClientRect());
     const [x, y, w, h] = bounds;
     const {scrollWidth, scrollHeight} = scroller();
-    const box = [(x + (view ? view.scrollLeft - view.getBoundingClientRect().left : scrollX)) / scrollWidth, (y + scrollTop() - (view?.getBoundingClientRect().top || 0)) / scrollHeight,
+    const left = view ? view.scrollLeft - view.getBoundingClientRect().left : scrollX;
+    const top = scrollTop() - (view?.getBoundingClientRect().top || 0);
+    const box = [(x + left) / scrollWidth, (y + top) / scrollHeight,
       w / scrollWidth, h / scrollHeight].map(clamp);
     setMode(false);
     send({type:'pick', anchor:{kind:'element', selector, tag, text, box}, rect:bounds});
@@ -281,5 +284,4 @@
     observer.disconnect();
     for (const status of Object.keys(colors)) CSS.highlights?.delete('console-' + status);
   }};
-  }
 })();
