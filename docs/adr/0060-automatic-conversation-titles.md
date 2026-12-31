@@ -45,3 +45,25 @@ For imported records with trustworthy provenance, `--mode apply` backs up proven
 automatic overlays in `title_backup` and clears only those overlays. `--mode restore`
 restores still-empty automatic overlays. Take a database backup before either write.
 Disable the feature and restart to stop generation. Older versions ignore the new tables.
+
+### Optional migration for matching capture labels
+
+An operator who accepts that a person might have retyped the original label can
+explicitly opt into the opening-message rule. Run the following from the checkout
+with the relay environment and a consistent backup. Keep the old writer stopped
+or upgrade it first so later manual edits record provenance.
+
+```sh
+python -m scripts.audit_titles "$DB" --mode opening-dry-run
+python -m scripts.audit_titles "$DB" --mode opening-apply --expect "$DIGEST"
+python -m scripts.audit_titles "$DB" --mode opening-restore
+```
+
+Use the digest from the reviewed preview. The third command is only for rollback.
+The migration considers Console captures with no ownership record. The first
+stored message must be human and its first line must equal the whole overlay after
+marker removal. The stored line already includes the capture client's length limit.
+The live name is retained, including any historical truncation. No model runs during
+migration. The transaction records the old overlay in `title_backup` and the current
+name in `conversation_titles`. Undo restores eligible overlays and removes the
+migration's automatic permission. A later manual title or explicit clear wins.
