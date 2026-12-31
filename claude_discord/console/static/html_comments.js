@@ -245,6 +245,7 @@ window.ConsoleHtmlComments = (() => {
     const pop = h("dialog",{class:"hc-pop"});
     const dismiss = () => pop.close();
     function popup(title,...content) {
+      if (markdown) content = content.filter(node => node != null);
       pop.replaceChildren(h("div",{class:"hc-actions"},h("strong",{text:title}),
         btn(tr("閉じる","Close"),dismiss)),...content);
       pop.setAttribute("aria-label",title);

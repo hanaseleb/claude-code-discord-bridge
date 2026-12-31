@@ -122,6 +122,7 @@ for (const engine of engines) for (const width of [1440,390]) for (const theme o
     await click(width===390?'原文':'分割表示');
     await click('保存');
     await dialog.locator('.hc-diff').waitFor();
+    assert.doesNotMatch(await dialog.locator('.hc-pop').innerText(), /null/);
     if(width===390) await shot('phone-sheet');
     assert.equal(saves.length,0);
     await click('保存を確定');
