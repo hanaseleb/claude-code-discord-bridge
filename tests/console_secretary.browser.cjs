@@ -526,11 +526,13 @@ test('a card offers HTML comments on a delivered HTML file when the preview is o
   const upload = '/console/api/files/0/0123456789abcdef0123456789abcdef/pasted.html';
   const home = {...secretary, decide: [card(21, 't1', 'review', 'Look at the report', [
     {label: 'OK', effect: 'Go on', recommended: true}],
-    {files: [{name: 'report.html', url}, {name: 'pasted.html', url: upload}]})]};
+    {files: [{name: 'report.html', url}, {name: 'pasted.html', url: upload},
+      {name:'report.md',url:url.replace('.html','.md')}]})]};
   const {page, errors} = await open(t, {}, '#secretary', home, {htmlComments: true});
   const rows = page.locator('.sec-decide .sec-attachment');
   await rows.first().locator('button', {hasText: '💬'}).waitFor();
   assert.equal(await rows.nth(0).locator('button', {hasText: '💬'}).count(), 1);
   assert.equal(await rows.nth(1).locator('button', {hasText: '💬'}).count(), 0);
+  assert.equal(await rows.nth(2).locator('button', {hasText: '💬'}).count(), 1);
   assert.deepEqual(errors, []);
 });

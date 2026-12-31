@@ -155,14 +155,17 @@ window.ConsolePreview = (() => {
     return null;
   }
 
-  function markdown(text) {
+  function markdown(text, mapBlocks) {
     const parser = window.markdownit({ html: false, linkify: true, breaks: true });
     parser.renderer.rules.image = (tokens, idx) => {
       const token = tokens[idx];
       const esc = parser.utils.escapeHtml;
       return `<img alt="${esc(token.content)}" data-pv-src="${esc(token.attrGet("src") || "")}">`;
     };
-    const fragment = window.DOMPurify.sanitize(parser.render(text), {
+    const env = {};
+    const tokens = parser.parse(text, env);
+    mapBlocks?.(tokens);
+    const fragment = window.DOMPurify.sanitize(parser.renderer.render(tokens, parser.options, env), {
       RETURN_DOM_FRAGMENT: true, FORBID_TAGS: ["style", "form", "iframe", "object", "embed"],
     });
     for (const a of fragment.querySelectorAll("a[href]")) {
@@ -295,5 +298,5 @@ window.ConsolePreview = (() => {
     return res.blob();
   }
 
-  return { kind, open, fetchBlob, copyButton, get label() { return L().preview; } };
+  return { kind, open, fetchBlob, copyButton, ensureMarkdown, markdown, imageTarget, get label() { return L().preview; } };
 })();

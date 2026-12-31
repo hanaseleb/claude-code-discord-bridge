@@ -21,6 +21,7 @@ from aiohttp import web
 from .. import html_activity
 from ..database.html_comment_repo import HtmlCommentRepository
 from ..html_comment import (
+    MARKDOWN_EXTENSIONS,
     HtmlCommentError,
     comment_message,
     commentable_path,
@@ -235,7 +236,10 @@ def _document(file: Path, since: str | None) -> dict[str, str]:
     revision = hashlib.sha256(data).hexdigest()
     result = {"revision": revision}
     if revision != since:
-        result["html"] = _html(file, data)
+        if file.name.lower().endswith(MARKDOWN_EXTENSIONS):
+            result["markdown"] = data.decode("utf-8", errors="replace")
+        else:
+            result["html"] = _html(file, data)
     return result
 
 
@@ -283,7 +287,7 @@ class HtmlCommentRoutes:
                 file = (
                     await asyncio.to_thread(self._resolve, path) if isinstance(path, str) else None
                 )
-                if not file:
+                if not file or file.name.lower().endswith(MARKDOWN_EXTENSIONS):
                     return error_response("Unknown file", 404)
                 result = await asyncio.to_thread(html_edit.edit, file, body)
                 return web.json_response(result, headers={"Cache-Control": "no-store"})
@@ -303,7 +307,7 @@ class HtmlCommentRoutes:
         if not await HTML_COMMENTS.active(self.server._settings_repo()):
             return error_response("Preview disabled", 404)
         file = await asyncio.to_thread(self._resolve, request.query.get("path", ""))
-        if file is None:
+        if file is None or file.name.lower().endswith(MARKDOWN_EXTENSIONS):
             return error_response("Unknown file", 404)
         try:
             editing = request.query.get("edit") == "1"

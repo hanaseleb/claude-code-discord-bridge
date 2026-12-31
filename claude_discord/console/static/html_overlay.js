@@ -23,13 +23,23 @@
     return;
   }
 
-  // Capture before any scripts in the reviewed page run.
+  // In the Console, attach from the parent to a scriptless Markdown document.
+  // In HTML the relay injects this file inline before document scripts.
+  if (document.currentScript?.src) window.ConsoleDocumentOverlay = attach;
+  else attach();
+
+  function attach(view, callback) {
   const host = window.top;
   const post = host.postMessage.bind(host);
-  const send = data => post(data, '*');
-  const listen = window.addEventListener.bind(window);
+  const send = callback || (data => post(data, '*'));
+  const viewport = view || window;
+  const listen = viewport.addEventListener.bind(viewport);
   const selection = window.getSelection.bind(window);
-  const root = document.documentElement;
+  const root = view || document.documentElement;
+  const content = () => view ? view.firstElementChild : document.body;
+  const scope = view ? content() : document;
+  const height = () => view ? view.clientHeight : innerHeight;
+  const scrollTop = () => view ? view.scrollTop : scrollY;
   const colors = {needs_agent: '#fbbf24', needs_person: '#38bdf8', resolved: '#94a3b8'};
   const native = CSS.highlights && window.Highlight;
   const layer = document.createElement('div');
@@ -40,7 +50,7 @@
 
   // Keep offsets in the same UTF-16 units used by DOM Range and indexOf.
   function bodyText() {
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(content(), NodeFilter.SHOW_TEXT);
     const nodes = [];
     let text = '';
     for (let node; (node = walker.nextNode());) {
@@ -68,6 +78,7 @@
   function select() {
     const sel = selection();
     if (picking || !sel?.rangeCount || sel.isCollapsed) return;
+    if (view && (!content().contains(sel.anchorNode) || !content().contains(sel.focusNode))) return;
     const range = sel.getRangeAt(0);
     const {text, nodes} = bodyText();
     // Endpoints can be element boundaries, e.g. selectNodeContents().
@@ -85,8 +96,8 @@
 
   function selectorFor(element) {
     const parts = [];
-    for (let node = element; node; node = node.parentElement) {
-      if (node.id && document.querySelectorAll('#' + CSS.escape(node.id)).length === 1) {
+    for (let node = element; node && (!view || node !== content()); node = node.parentElement) {
+      if (node.id && scope.querySelectorAll('#' + CSS.escape(node.id)).length === 1) {
         parts.unshift('#' + CSS.escape(node.id));
         break;
       }
@@ -100,9 +111,9 @@
   }
 
   const clamp = n => Math.max(0, Math.min(1, n));
-  const scroller = () => document.scrollingElement || root;
+  const scroller = () => view || document.scrollingElement || root;
   function elementText(element) {
-    if (element === root || element === document.body) return "";
+    if (element === root || element === content()) return "";
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     let value = "";
     for (let node; (node = walker.nextNode());) {
@@ -119,7 +130,7 @@
     const bounds = rect(element.getBoundingClientRect());
     const [x, y, w, h] = bounds;
     const {scrollWidth, scrollHeight} = scroller();
-    const box = [(x + scrollX) / scrollWidth, (y + scrollY) / scrollHeight,
+    const box = [(x + (view ? view.scrollLeft - view.getBoundingClientRect().left : scrollX)) / scrollWidth, (y + scrollTop() - (view?.getBoundingClientRect().top || 0)) / scrollHeight,
       w / scrollWidth, h / scrollHeight].map(clamp);
     setMode(false);
     send({type:'pick', anchor:{kind:'element', selector, tag, text, box}, rect:bounds});
@@ -127,13 +138,13 @@
 
   function elementFor({selector, tag, text}) {
     try {
-      const element = document.querySelector(selector);
+      const element = scope.querySelector(selector);
       const candidate = element?.localName === tag && element !== layer ? element : null;
       // An inserted sibling can silently redirect a positional selector.
-      if (candidate === root || candidate === document.body || !text || !selector.includes(':nth-of-type(') ||
+      if (candidate === root || candidate === content() || !text || !selector.includes(':nth-of-type(') ||
           (candidate && elementText(candidate) === text)) return candidate;
       let match = null;
-      for (const node of document.getElementsByTagName(tag)) {
+      for (const node of scope.getElementsByTagName(tag)) {
         if (node === layer || node.localName !== tag || elementText(node) !== text) continue;
         if (match) return null;
         match = node;
@@ -145,6 +156,11 @@
   }
 
   function drawBox({left, top, width, height}, color, outline) {
+    if (view) {
+      const bounds = view.getBoundingClientRect();
+      left -= bounds.left;
+      top -= bounds.top;
+    }
     const box = document.createElement('div');
     box.style.cssText = 'position:absolute;left:' + left + 'px;top:' + top + 'px;width:' + width +
       'px;height:' + height + 'px;' + (outline ? 'outline:2px solid ' + color : 'background:' + color + '66');
@@ -153,6 +169,11 @@
 
   function draw() {
     boxes.replaceChildren();
+    if (view) {
+      const bounds = view.getBoundingClientRect();
+      Object.assign(layer.style, {left:bounds.left+'px', top:bounds.top+'px',
+        width:bounds.width+'px', height:bounds.height+'px'});
+    }
     for (const {target, status} of placed.values()) {
       if (target instanceof Range) {
         if (!native) for (const r of target.getClientRects()) drawBox(r, colors[status], false);
@@ -190,6 +211,7 @@
   listen('touchend', select, true);
   listen('pointerover', event => {
     if (!picking) return;
+    if (view && !content().contains(event.target)) return;
     hovered = event.target;
     draw();
   }, true);
@@ -201,6 +223,7 @@
     }
   }, true);
   listen('click', event => {
+    if (view && !content().contains(event.target)) return;
     if (picking) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -219,35 +242,44 @@
     }
   }, true);
 
-  listen('message', ({source, data}) => {
-    if (source !== host || !data) return;
-    const max = Math.max(0, scroller().scrollHeight - innerHeight);
+  function command(data) {
+    const max = Math.max(0, scroller().scrollHeight - height());
     switch (data.action) {
       case 'mode': setMode(data.mode === 'pick'); break;
       case 'anchors': place(data.comments); break;
-      case 'getScroll': send({type:'scroll', ratio:max ? clamp(scrollY / max) : 0}); break;
+      case 'getScroll': send({type:'scroll', ratio:max ? clamp(scrollTop() / max) : 0}); break;
       case 'scroll': {
         if (data.id != null) {
           const target = placed.get(data.id)?.target;
           if (!target) return;
           const r = target.getBoundingClientRect();
-          scrollBy(0, r.top + (r.height - innerHeight) / 2);
-        } else if (Number.isFinite(data.ratio)) scrollTo(0, clamp(data.ratio) * max);
+          viewport.scrollBy(0, r.top - (view?.getBoundingClientRect().top || 0) + (r.height - height()) / 2);
+        } else if (Number.isFinite(data.ratio)) viewport.scrollTo(0, clamp(data.ratio) * max);
         break;
       }
     }
+  }
+  if (!view) listen('message', ({source, data}) => {
+    if (source === host && data) command(data);
   });
   listen('scroll', draw, true);
   listen('resize', draw);
-  listen('load', () => {
-    if (native) {
+  const observer = new ResizeObserver(draw);
+  function ready() {
+    if (native && !callback) {
       const style = document.createElement('style');
       style.textContent = Object.entries(colors).map(([status, color]) =>
         '::highlight(console-' + status + '){background-color:' + color + '66}').join('\n');
       root.append(style);
     }
     root.append(layer);
-    new ResizeObserver(draw).observe(document.body);
+    observer.observe(content());
     send({type:'ready', height:scroller().scrollHeight});
-  }, {once:true});
+  }
+  if (!view) return listen('load', ready, {once:true});
+  return {ready, command, close() {
+    observer.disconnect();
+    for (const status of Object.keys(colors)) CSS.highlights?.delete('console-' + status);
+  }};
+  }
 })();

@@ -619,3 +619,27 @@ async def test_comment_activity_tracks_live_delivery_not_thread_busy(review):
     deliver.return_value = web.Response(status=503)
     await client.post(URL, headers=WRITE, json=CREATE)
     assert await states() == [None, None, None, None]
+
+
+@pytest.mark.parametrize("extension", ["md", "MARKDOWN"])
+async def test_markdown_comments_never_load_as_scripted_html(review, extension):
+    client, settings, file, deliver = review
+    ref = REF.replace(".html", "." + extension)
+    doc = file.with_suffix("." + extension)
+    source = "# Title\n\n<script>alert(1)</script>"
+    doc.write_text(source)
+    params = {"path": ref}
+    data = await (await client.get(URL, params=params, headers=AUTH)).json()
+    assert data["markdown"] == source and "html" not in data
+    for edit in ("0", "1"):
+        res = await client.get(VIEW, params={**params, "edit": edit}, headers=AUTH)
+        assert res.status == 404
+    posted = await client.post(URL, json={**CREATE, **params}, headers=WRITE)
+    comment = (await posted.json())["comment"]
+    assert "Markdown comment" in deliver.await_args.args[1]
+    assert str(doc) in deliver.await_args.args[1]
+    resolve = URL + "/" + comment["id"] + "/resolve"
+    assert (await client.post(resolve, json={}, headers=WRITE)).status == 200
+    settings.get.return_value = "off"
+    for endpoint in (URL, URL + "/edit", VIEW):
+        assert (await client.get(endpoint, params=params, headers=AUTH)).status == 404

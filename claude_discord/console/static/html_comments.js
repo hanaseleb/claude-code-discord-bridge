@@ -12,7 +12,7 @@ window.ConsoleHtmlComments = (() => {
     if (!match || BigInt(match[1]) >= 2n ** 63n) return null;
     try {
       const name = decodeURIComponent(match[2]);
-      return !/[/\\\x00-\x1f]/.test(name) && /\.html?$/i.test(name) ? "t" + match[1] : null;
+      return !/[/\\\x00-\x1f]/.test(name) && /\.(?:html?|md|markdown)$/i.test(name) ? "t" + match[1] : null;
     } catch { return null; }
   }
 
@@ -221,10 +221,12 @@ window.ConsoleHtmlComments = (() => {
   function open(path, name) {
     const thread = owner(path);
     if (!enabled() || !thread) return;
+    const markdown = /\.(?:md|markdown)$/i.test(decodeURIComponent(path));
     const cards = new Map();
     let frame, acknowledge, ready = false, mode = "text", ratio = 0, restore, timer, revision = "", writes = 0;
-    const inner = () => frame?.contentWindow;
-    const send = data => inner()?.postMessage(data, "*");
+    let overlay;
+    const inner = () => markdown ? frame : frame?.contentWindow;
+    const send = data => markdown ? overlay?.command(data) : inner()?.postMessage(data, "*");
     const stage = h("div", { class: "hc-stage" });
     const lost = h("h3", { text: tr("場所が分からなくなったコメント", "Lost their place"), hidden: true });
     const list = h("div", { class: "hc-list" }, lost);
@@ -237,6 +239,7 @@ window.ConsoleHtmlComments = (() => {
     const pick = btn(tr("要素を選択", "Pick element"), () => setMode("pick"));
     let model, port, selected, saving = false, dirty = false, original = "", generation = 0;
     const edit = btn(tr("編集","Edit"), startEdit);
+    edit.hidden = markdown;
     edit.disabled = true;
     let history = [], range, requestNumber = 0;
     const pop = h("dialog",{class:"hc-pop"});
@@ -1165,8 +1168,19 @@ window.ConsoleHtmlComments = (() => {
       }
     }
 
+    function renderMarkdown(container, source, mapBlocks) {
+      const fragment = ConsolePreview.markdown(source, mapBlocks);
+      for (const img of fragment.querySelectorAll("img")) {
+        const url = ConsolePreview.imageTarget(img.dataset.pvSrc, {url:path});
+        img.removeAttribute("data-pv-src");
+        img.referrerPolicy = "no-referrer";
+        if (url) img.src = url;
+      }
+      container.replaceChildren(fragment);
+    }
+
     // One frame loaded by URL: iOS Safari left a srcdoc frame nested in a sandboxed frame blank.
-    async function replace(next) {
+    async function replace(next, source) {
       const epoch = generation;
       if (ready) {
         ratio = await new Promise(resolve => {
@@ -1178,6 +1192,20 @@ window.ConsoleHtmlComments = (() => {
       }
       if (!dialog.open || epoch !== generation) return false;
       ready = false;
+      if (markdown) {
+        await ConsolePreview.ensureMarkdown();
+        if (!dialog.open || generation !== epoch) return false;
+        overlay?.close();
+        const body = h("div", {class:"hc-paper"});
+        const view = h("div", {class:"hc-markdown",tabindex:0},body);
+        view.addEventListener("click", e => { if (e.target.closest("a")) e.preventDefault(); });
+        renderMarkdown(body, source);
+        frame = view;
+        stage.replaceChildren(view);
+        overlay = ConsoleDocumentOverlay(view, data => receive({source:view,data}));
+        overlay.ready();
+        return true;
+      }
       const src = "/console/api" + endpoint + "/view?" + new URLSearchParams({ path, rev: next, ...(model ? {edit:1} : {}) });
       // The overlay reports ready on the document's load; an error page never does.
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -1221,9 +1249,9 @@ window.ConsoleHtmlComments = (() => {
         if (!dialog.open || generation !== epoch) return;
         let changed = false;
         if (version === writes) for (const comment of data.comments) changed = update(comment) || changed;
-        if (typeof data.html === "string") {
+        if (typeof (markdown ? data.markdown : data.html) === "string") {
           edit.disabled = true;
-          if (!await replace(data.revision)) return;
+          if (!await replace(data.revision, data.markdown)) return;
           edit.disabled = false;
           revision = data.revision;
         } else if (changed) highlight();
@@ -1253,6 +1281,7 @@ window.ConsoleHtmlComments = (() => {
       pending() || Array.from(dialog.querySelectorAll("textarea:not(.hc-source textarea,.hc-extra textarea)")).some(box => box.value.length > 0));
     dialog.addEventListener("close", () => {
       port?.close();
+      overlay?.close();
       resize.disconnect();
       unregister();
       acknowledge?.(false);

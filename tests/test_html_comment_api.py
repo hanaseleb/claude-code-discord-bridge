@@ -92,3 +92,17 @@ async def test_agent_reply_validation(api, url):
     assert (await client.post(url, data="invalid")).status == 400
     assert (await client.post(url, json=[])).status == 400
     assert (await client.post(f"{API}/missing/replies", json=REPLY)).status == 404
+
+
+async def test_markdown_agent_reply(api):
+    server, client = api
+    path = PATH.replace(".html", ".md")
+    anchor = {"kind": "text", "exact": "Title", "prefix": "", "suffix": "", "start": 0}
+    comment = await server.html_comment_repo.create(42, path, anchor, "Edit", "reader")
+    url = f"{API}/{comment.id}/replies"
+    assert (await client.post(url, json=REPLY)).status == 200
+    result = await (await client.get(API, params={"path": path})).json()
+    assert result["comments"][0]["status"] == "needs_person"
+    server.components.backend_settings.repo.get.return_value = "off"
+    assert (await client.get(API, params={"path": path})).status == 404
+    assert (await client.post(url, json=REPLY)).status == 404
