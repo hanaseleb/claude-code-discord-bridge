@@ -7,6 +7,7 @@ import sqlite3
 from typing import Any
 
 from claude_code_core import sqlite_pool
+from claude_code_core.child_env import cli_environment
 
 from .. import anonymize_policy, title_state
 from ..discord_ui.thread_renamer import suggest_retitle, suggest_title
@@ -31,14 +32,16 @@ async def suggest(api: Any, path: str, key: int, text: str, *, first: bool) -> N
         async with anonymize_policy.deciding_for_thread(key, folder):
             if messages:
                 title = await suggest_retitle(
-                    current, messages, claude_command=factory.claude_command
+                    current, messages, claude_command=factory.claude_command, env=cli_environment()
                 )
             else:
-                title = await suggest_title(text, claude_command=factory.claude_command)
+                title = await suggest_title(
+                    text, claude_command=factory.claude_command, env=cli_environment()
+                )
         if title:
             await apply(path, key, current, title)
     except Exception:
-        logger.debug("Console title unavailable for %d", key, exc_info=True)
+        logger.warning("Console title unavailable for %d", key, exc_info=True)
 
 
 async def apply(path: str, key: int, expected: str, title: str) -> None:

@@ -174,7 +174,17 @@ async def _ask_for_a_line(
     # interpolated into its middle, but the separator is not optional for that reason: it is
     # what makes "could this argument ever start with a dash?" a question nobody has to
     # re-answer when the template changes.
-    argv = [claude_command, "-p", "--model", "haiku", "--", prompt]
+    argv = [
+        claude_command,
+        "-p",
+        "--model",
+        "haiku",
+        "--tools",
+        "",
+        "--no-session-persistence",
+        "--",
+        prompt,
+    ]
     try:
         async with anonymize_link.launching("claude", argv, env=env) as launch:
             return await _first_line(launch)

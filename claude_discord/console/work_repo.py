@@ -390,7 +390,9 @@ class WorkItemRepository:
     async def create_capture(self, changes: dict[str, Any]) -> WorkItem:
         """Write down work that has no thread yet."""
         changes = dict(changes)
-        automatic = changes.pop("auto_title", False) is True
+        automatic = changes.pop("auto_title", False)
+        if not isinstance(automatic, bool):
+            raise WorkItemError("auto_title must be a boolean")
         clean = validate_changes(changes)
         if not clean.get("title"):
             raise WorkItemError("title is required")
@@ -588,19 +590,23 @@ class WorkItemRepository:
         # One transaction: a crash halfway must not lose the capture.
         async with sqlite_pool.write(self._db_path) as db:
             await db.execute("BEGIN IMMEDIATE")
-            rows = list(
-                await db.execute_fetchall("SELECT title FROM work_items WHERE id=?", (item_id,))
+            cursor = await db.execute(
+                "SELECT w.title, t.source FROM work_items w"
+                " LEFT JOIN conversation_titles t ON t.item=w.id WHERE w.id=?",
+                (item_id,),
             )
-            if not rows:
+            row = await cursor.fetchone()
+            if row is None:
                 raise WorkItemError("unknown item")
-            moved = await db.execute(
-                "UPDATE conversation_titles SET item=?,source='console'"
-                " WHERE item=? AND source='capture'",
-                (overlay.id, item_id),
-            )
-            # Generated captures keep the original in the ledger. An empty overlay
-            # delegates display to the live conversation, including later renames.
-            overlay = replace(overlay, title=None if moved.rowcount else rows[0][0])
+            if row[1] is not None:
+                await db.execute(
+                    "UPDATE conversation_titles SET item=?,"
+                    " source=CASE WHEN source='capture' THEN 'console' ELSE source END"
+                    " WHERE item=?",
+                    (overlay.id, item_id),
+                )
+            # Only a provisional capture delegates display to the live conversation.
+            overlay = replace(overlay, title=None if row[1] == "capture" else row[0])
             await db.execute("DELETE FROM work_items WHERE id = ?", (item_id,))
             await db.execute(
                 "UPDATE work_items SET parent_id = ? WHERE parent_id = ?", (overlay.id, item_id)

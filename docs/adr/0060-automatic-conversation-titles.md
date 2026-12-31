@@ -1,7 +1,7 @@
 # ADR-0060: Record who controls each conversation title
 
-- Status: proposed
-- Date: 2026-12-30
+- Status: accepted
+- Date: 2026-12-31
 
 ## Context
 
@@ -39,12 +39,14 @@ skips a generated suggestion. A marker waits and recomputes from the live name.
 ## Upgrade and rollback
 
 Restart the relay to create both tables. No historical names change. Missing provenance
-keeps a name protected, even when it matches the first message. Run
-`python scripts/audit_titles.py PATH_TO_SESSIONS_DB` for read-only counts.
-For imported records with trustworthy provenance, `--mode apply` backs up proven
-automatic overlays in `title_backup` and clears only those overlays. `--mode restore`
+keeps a name protected, even when it matches the first message. Comparing labels with
+opening messages cannot establish who last edited them. Disable the feature and
+restart to stop generation. Older versions ignore the new tables.
+
+Local patch (not upstream): run `python scripts/audit_titles.py PATH_TO_SESSIONS_DB` for
+read-only counts. For imported records with trustworthy provenance, `--mode apply` backs up
+proven automatic overlays in `title_backup` and clears only those overlays. `--mode restore`
 restores still-empty automatic overlays. Take a database backup before either write.
-Disable the feature and restart to stop generation. Older versions ignore the new tables.
 
 ### Optional migration for matching capture labels
 

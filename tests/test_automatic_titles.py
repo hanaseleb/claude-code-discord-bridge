@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import sqlite3
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -13,7 +12,6 @@ from claude_discord import discord_names, title_state
 from claude_discord.console import auto_titles
 from claude_discord.console.work_repo import WorkItemRepository
 from claude_discord.thread_marker import set_outcome_thread_name
-from scripts.audit_titles import audit
 from tests.console_sessions import AUTH, WRITE, settle
 from tests.console_sessions import env as env
 
@@ -31,11 +29,17 @@ async def test_console_http(env, monkeypatch, headless, enabled, generated):
         backend_factory=SimpleNamespace(working_dir=None, claude_command="claude")
     )
     api.session_repo = env.host._session_repo
+    monkeypatch.setenv("DISCORD_BOT_TOKEN", "dummy")
     model = AsyncMock(return_value=generated)
     monkeypatch.setattr(auto_titles, "suggest_title", model)
     response = await env.client.post(
         "/console/api/items",
-        json={"title": "request", "start": True, "auto_title": True},
+        json={
+            "title": "request",
+            "start": True,
+            "auto_title": True,
+            "note": "Read message.txt for the full user message and respond to it.",
+        },
         headers=WRITE,
     )
     assert response.status == 201
@@ -44,6 +48,12 @@ async def test_console_http(env, monkeypatch, headless, enabled, generated):
     board = await (await env.client.get("/console/api/board", headers=AUTH)).json()
     assert board["items"][0]["title"] == (generated or "request")
     assert model.await_count == int(enabled)
+    if enabled:
+        assert model.await_args is not None
+        assert model.await_args.args == ("request",)
+        assert "DISCORD_BOT_TOKEN" not in model.await_args.kwargs["env"]
+    else:
+        assert (await response.json())["item"]["title"] == "request"
 
 
 async def test_capture_edit_is_permanent_even_when_identical(env):
@@ -122,26 +132,15 @@ async def test_discord_markers_share_budget(tmp_path):
     assert not await title_state.allowed(path, 42, "discord", "Next")
 
 
-async def test_old_overlays_are_not_inferred_and_undo_respects_edits(tmp_path):
-    path = tmp_path / "state.db"
-    repo = WorkItemRepository(str(path))
+async def test_explicit_and_legacy_labels_stay_fixed(tmp_path):
+    repo = WorkItemRepository(str(tmp_path / "old.db"))
     await repo.init_db()
-    with sqlite3.connect(path) as db:
-        db.execute("CREATE TABLE console_conversations(thread_key INTEGER PRIMARY KEY)")
-    for key in range(1, 4):
-        await repo.update(f"t{key}", {"title": "same"})
-    assert audit(path)["protected"] == 3
-    with sqlite3.connect(path) as db:
-        # Simulate a previous importer that recorded proven machine ownership.
-        db.execute("UPDATE conversation_titles SET source='discord' WHERE item IN ('t1','t2')")
-    assert audit(path)["eligible"] == 2
-    first = await repo.get("t1")
-    assert first and first.title == "same"
-    audit(path, "apply")
-    await repo.update("t2", {"title": "edited"})
-    audit(path, "restore")
-    items = {i.id: i.title for i in await repo.list_all()}
-    assert items == {"t1": "same", "t2": "edited", "t3": "same"}
+    item = await repo.create_capture({"title": "Chosen"})
+    overlay = await repo.attach_thread(item.id, 42)
+    await repo.init_db()
+    assert overlay.title == "Chosen"
+    assert not await title_state.allowed(repo.db_path, 42, "console", "Chosen")
+    assert await title_state.claim(repo.db_path, 42, "console", "another turn") is None
 
 
 async def test_console_replies_retitle_only_after_both_thresholds(env, monkeypatch):
@@ -184,3 +183,57 @@ async def test_console_replies_retitle_only_after_both_thresholds(env, monkeypat
 @pytest.mark.parametrize("prefix", ["✅", "❓", "🏁", "⚠️"])
 def test_preserve_outcome_and_lineage(prefix):
     assert title_state.replacement(f"{prefix} 🤖K2 Old", "New") == f"{prefix} 🤖K2 New"
+
+
+async def test_a_name_discord_trimmed_can_still_be_retitled(tmp_path):
+    """The opening line is cut at a fixed length, and Discord trims the space left at the end."""
+    from unittest.mock import MagicMock
+
+    from claude_discord.cogs.claude_chat import ClaudeChatCog
+
+    path = str(tmp_path / "state.db")
+    cog = MagicMock(_titles=path, _suggest_name=AsyncMock())
+    thread = SimpleNamespace(id=42, name="word " * 19 + "word")
+    await ClaudeChatCog._background_rename_thread(cog, thread, "word " * 40)
+    assert await title_state.allowed(path, 42, "discord", thread.name)
+
+
+async def test_a_marker_survives_a_rate_limit_the_relay_did_not_count(tmp_path):
+    """Discord can refuse an edit our own budget allowed, for example just after an upgrade."""
+    path = str(tmp_path / "state.db")
+    thread, fresh = discord_thread(path)
+    await title_state.register(path, 42, "start")
+    apply = fresh.edit.side_effect
+    calls = 0
+
+    async def flaky(*, name):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TimeoutError
+        return await apply(name=name)
+
+    fresh.edit.side_effect = flaky
+    await discord_names.edit(thread, lambda n: set_outcome_thread_name(n, "waiting"))
+    assert fresh.name == "❓ start"
+
+
+async def test_a_marker_gives_up_when_discord_never_answers(tmp_path, monkeypatch):
+    path = str(tmp_path / "state.db")
+    thread, fresh = discord_thread(path)
+    fresh.edit.side_effect = TimeoutError
+    monkeypatch.setattr(discord_names.asyncio, "sleep", AsyncMock())
+    monkeypatch.setattr(discord_names, "reserve", AsyncMock(return_value=0))
+    with pytest.raises(TimeoutError):
+        await discord_names.edit(thread, lambda n: set_outcome_thread_name(n, "waiting"))
+    assert fresh.edit.await_count == 3
+
+
+async def test_a_failing_title_command_is_visible_in_the_log(caplog):
+    from claude_discord.discord_ui.thread_renamer import suggest_title
+
+    with caplog.at_level("WARNING"):
+        assert await suggest_title("private words", claude_command="false") is None
+        assert await suggest_title("private words", claude_command="/no/such/cli") is None
+    assert len(caplog.records) == 2
+    assert "private words" not in caplog.text

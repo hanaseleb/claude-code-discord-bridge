@@ -2051,6 +2051,8 @@ class ConsoleServer:
             await self._workspace_changes(body)
         except WorkspaceError as exc:
             return _error(str(exc), 400)
+        if not self._titles_enabled():
+            body.pop("auto_title", None)
         start = body.pop("start", False)
         if not isinstance(start, bool):
             return _error("start must be a boolean", 400)
@@ -2897,9 +2899,8 @@ class ConsoleServer:
             )
             return _error("the conversation started, but the item could not be linked to it", 500)
         if not automatic and overlay.title is None:
-            self._auto_title(
-                thread_key, "\n".join(filter(None, (item.title, item.note, extra))), first=True
-            )
+            # The note can already be a generated upload instruction with a local path.
+            self._auto_title(thread_key, item.title or "", first=True)
         return web.json_response({"item": overlay.as_dict()}, status=201)
 
     async def _meter_chat_reply(self, thread: Any, text: str, who: str) -> None:
@@ -3061,13 +3062,16 @@ class ConsoleServer:
     # -- helpers -----------------------------------------------------------
     _json = staticmethod(json_object)
 
-    def _auto_title(self, key: int, text: str, *, first: bool) -> None:
-        from . import auto_titles
-
+    def _titles_enabled(self) -> bool:
         enabled = getattr(self.api.bot, "auto_rename_threads", None)
         if not isinstance(enabled, bool):
             enabled = os.getenv("THREAD_AUTO_RENAME", "").lower() in ("1", "true", "yes")
-        if enabled and text.strip():
+        return enabled
+
+    def _auto_title(self, key: int, text: str, *, first: bool) -> None:
+        from . import auto_titles
+
+        if self._titles_enabled() and text.strip():
             self._background(
                 auto_titles.suggest(self.api, self.work_repo.db_path, key, text, first=first)
             )
