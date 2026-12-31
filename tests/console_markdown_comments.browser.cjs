@@ -9,7 +9,9 @@ const sample = [
   '- 新規のお申し込みは80件', '- 継続のお申し込みは40件', '',
   '## 地域別の集計', '', '| 地域 | 件数 | 前週比 |', '| --- | ---: | ---: |',
   '| 東京 | 72 | +8 |', '| 大阪 | 48 | +4 |', '', '## 次の予定', '',
-  '金曜日に最新の集計を共有します。', '', '```js', 'const count = 120;', '```', '',
+  '金曜日に最新の集計を共有します。', '', '## 集計方法', '',
+  '申込日を基準に、月曜日から日曜日までの件数を集計しています。', '',
+  '> 受付後にキャンセルされた分は、翌週の集計で調整します。', '', '```js', 'const count = 120;', '```', '',
   '<script>top.bad=true</script>', ''
 ].join('\r\n');
 const engines = process.env.CONSOLE_TEST_ALL_ENGINES === '1' ? ['chromium','webkit'] : ['chromium'];
@@ -51,7 +53,7 @@ async function viewer(t, engine, width, colorScheme) {
   await page.waitForFunction(()=>ConsoleHtmlComments.enabled());
   await page.evaluate(path=>{
     document.documentElement.lang='ja';
-    document.documentElement.classList.add('preview-fluent');
+    document.documentElement.classList.toggle('preview-fluent',matchMedia('(prefers-color-scheme:dark)').matches);
     ConsoleHtmlComments.attachment(path,'週次レポート.markdown').click();
   },file);
   const dialog=page.locator('.hc-dialog'), inner=dialog.locator('.hc-markdown');
@@ -80,7 +82,45 @@ for (const engine of engines) for (const width of [1440,390]) for (const theme o
     await dialog.locator('.hc-list article').waitFor();
     assert.equal(comments[0].anchor.exact,'120件');
     assert.deepEqual(errors,[]);
+    if (process.env.MD_SHOTS) await page.locator('.toast').first().waitFor({state:'hidden',timeout:10000});
     if(width===390) await click('コメント');
     await shot(width===390?'phone-comments':'pc-comments');
+    await click('編集');
+    const paper=inner.locator('.hc-paper'), box=dialog.locator('.hc-source textarea');
+    await paper.locator('h1[data-block]').waitFor();
+    const top=dialog.locator('.hc-top');
+    assert.ok(await top.evaluate(e=>e.scrollWidth<=e.clientWidth && e.offsetHeight<=64));
+    if(width===390) await click('見出し');
+    await dialog.locator('.hc-outline button').filter({hasText:'地域別'}).click();
+    await paper.locator('td').first().click();
+    assert.match(await box.inputValue(),/^\| 地域 .*\n\| --- .*\n\| 東京 .*\n\| 大阪 .*\|$/);
+    await paper.locator('li').first().click();
+    assert.equal(await box.inputValue(),'- 新規のお申し込みは80件\n- 継続のお申し込みは40件');
+    await paper.locator('strong').click();
+    await shot(width===390?'phone-edit':'pc-edit');
+    if(width===390) await dialog.locator('.hc-float').getByText('Markdown').click();
+    await box.fill('申込件数は **132件** でした。');
+    if(width===390) await shot('phone-sheet');
+    await click('適用');
+    await paper.getByText('132件').waitFor();
+    await click('元に戻す');
+    await paper.getByText('120件').waitFor();
+    await click('やり直し');
+    await paper.getByText('132件').waitFor();
+    await click('プレビュー');
+    assert.equal(await dialog.locator('.hc-float').isVisible(),false);
+    await click('編集');
+    await click('挿入');
+    await dialog.locator('.hc-pop').getByText('表',{exact:true}).click();
+    assert.equal(await paper.locator('table').count(),2);
+    await click('元に戻す');
+    await click('保存');
+    await dialog.locator('.hc-diff').waitFor();
+    assert.equal(saves.length,0);
+    await click('保存を確定');
+    await dialog.locator('.hc-bar').waitFor();
+    assert.equal(saves[0].markdown,sample.replace('120件','132件'));
+    assert.deepEqual(errors,[]);
+
   });
 }

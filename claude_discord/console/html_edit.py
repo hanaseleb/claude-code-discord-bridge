@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from ..html_comment import MARKDOWN_EXTENSIONS
+
 LIMIT = 10 * 1024 * 1024
 _VOID = {
     "area",
@@ -430,15 +432,19 @@ def edit(file: Path, body: dict[str, Any] | None) -> dict[str, Any]:
     revision = digest(raw)
     versions = _history(file)
     can_undo = bool(versions and versions[0].after == revision)
+    markdown = file.name.lower().endswith(MARKDOWN_EXTENSIONS)
     if body is None:
-        source = Source(raw.decode())
-        return dict(
+        result: dict[str, Any] = dict(
             revision=revision,
-            tree=source.tree(),
-            styles=source.css(),
             canUndo=can_undo,
             history=[v.info() for v in versions[:_HISTORY_LIMIT]],
         )
+        if markdown:
+            result["markdown"] = raw.decode()
+        else:
+            source = Source(raw.decode())
+            result.update(tree=source.tree(), styles=source.css())
+        return result
     rev = body.get("revision")
     if not isinstance(rev, str) or not re.fullmatch("[0-9a-f]{64}", rev):
         raise ValueError
@@ -458,6 +464,11 @@ def edit(file: Path, body: dict[str, Any] | None) -> dict[str, Any]:
         if target is None:
             raise ValueError
         data = target.load()
+    elif markdown:
+        if keys != {"markdown"} or not isinstance(body["markdown"], str):
+            raise ValueError
+        raw.decode()  # Refuse lossy editing even on a direct POST.
+        data = body["markdown"].encode()
     elif keys == {"opening"}:
         pair = body["opening"]
         if not isinstance(pair, list) or len(pair) != 2:

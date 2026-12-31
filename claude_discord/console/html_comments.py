@@ -287,7 +287,7 @@ class HtmlCommentRoutes:
                 file = (
                     await asyncio.to_thread(self._resolve, path) if isinstance(path, str) else None
                 )
-                if not file or file.name.lower().endswith(MARKDOWN_EXTENSIONS):
+                if not file:
                     return error_response("Unknown file", 404)
                 result = await asyncio.to_thread(html_edit.edit, file, body)
                 return web.json_response(result, headers={"Cache-Control": "no-store"})
@@ -296,9 +296,9 @@ class HtmlCommentRoutes:
                 "ファイルが更新されました。開き直してください / Reload changed file", 409
             )
         except OverflowError:
-            return error_response("HTML exceeds 10 MiB", 413)
+            return error_response("Document exceeds 10 MiB", 413)
         except ValueError:
-            return error_response("Invalid HTML edit", 400)
+            return error_response("Invalid document edit", 400)
         except OSError:
             return error_response("File unavailable", 404)
 

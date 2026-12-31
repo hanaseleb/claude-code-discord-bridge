@@ -643,3 +643,35 @@ async def test_markdown_comments_never_load_as_scripted_html(review, extension):
     settings.get.return_value = "off"
     for endpoint in (URL, URL + "/edit", VIEW):
         assert (await client.get(endpoint, params=params, headers=AUTH)).status == 404
+
+
+async def test_markdown_source_conflicts_and_history(review):
+    client, _, file, deliver = review
+    ref = REF.replace(".html", ".md")
+    doc = file.with_suffix(".md")
+    raw = "# 😀\r\n\r\n- 一\r\n- 二\r\n"
+    doc.write_bytes(raw.encode())
+    params = {"path": ref}
+
+    async def read():
+        return await (await client.get(EDIT, params=params, headers=AUTH)).json()
+
+    info = await read()
+    assert info["markdown"] == raw and "tree" not in info
+    body = {**params, "revision": info["revision"], "markdown": raw.replace("二", "三")}
+    diff = await client.post(EDIT, headers=WRITE, json={**body, "preview": True})
+    assert "+- 三" in (await diff.json())["diff"] and doc.read_bytes() == raw.encode()
+    for bad in ({**body, "patches": []}, {**body, "markdown": 1}, {**body, "path": REF}):
+        assert (await client.post(EDIT, headers=WRITE, json=bad)).status in (400, 409)
+    assert (await client.post(EDIT, headers=WRITE, json=body)).status == 200
+    assert doc.read_bytes() == body["markdown"].encode()
+    assert (await client.post(EDIT, headers=WRITE, json=body)).status == 409
+    info = await read()
+    assert info["canUndo"] and len(info["history"]) == 1
+    restore = {**params, "revision": info["revision"], "version": info["history"][0]["id"]}
+    assert (await client.post(EDIT, headers=WRITE, json=restore)).status == 200
+    assert doc.read_bytes() == raw.encode()
+    doc.write_text("external")
+    assert (await client.post(EDIT, headers=WRITE, json=restore)).status == 409
+    assert doc.read_text() == "external"
+    deliver.assert_not_awaited()

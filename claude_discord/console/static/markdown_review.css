@@ -15,3 +15,15 @@
 ::highlight(console-needs_agent) { background:#fbbf2466; }
 ::highlight(console-needs_person) { background:#38bdf866; }
 ::highlight(console-resolved) { background:#94a3b866; }
+.hc-studio .hc-markdown { max-width:890px; margin:auto; box-shadow:0 4px 18px #0002; }
+.hc-studio .hc-paper { zoom:var(--scale,1); }
+.hc-studio:not(.hc-preview) .hc-paper>[data-block] { cursor:pointer; border-radius:3px; }
+.hc-studio:not(.hc-preview) .hc-paper>[data-block]:hover { outline:1px dashed #438eac; outline-offset:4px; }
+.hc-studio:not(.hc-preview) .hc-paper>[data-block].hc-selected { outline:2px solid #279487; outline-offset:4px; background:#31988c14; }
+.hc-studio .hc-paper>.hc-match { background:#edb22a40; }
+.hc-markdown-dialog .hc-codearea { margin-top:6px; }
+.hc-markdown-dialog .hc-code textarea { min-height:12em; }
+.hc-markdown-dialog .hc-float .btn:first-child { max-width:none; }
+@media (max-width:1023px) {
+  .hc-markdown-dialog .hc-code textarea { min-height:6em; }
+}
