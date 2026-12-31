@@ -261,7 +261,6 @@ window.ConsoleHtmlComments = (() => {
       range = value;
       link.disabled = !value || insideLink;
       bold.disabled=emphasis.disabled=code.disabled=!value;
-      if (markdown) clear.disabled=!value;
       styles.hidden=false;
     }
     function format(tag) {
@@ -276,9 +275,7 @@ window.ConsoleHtmlComments = (() => {
           return;
         }
         dismiss();
-        if (target!==selected) return;
-        if (markdown) return formatMarkdown(chosen,tag,href);
-        if (box.value!==original) return;
+        if (target!==selected || box.value!==original) return;
         const msg=model.format(target,chosen,tag,href);
         if (!msg) {
           hint.textContent=tr("同じ要素内の文字を選び直してください","Reselect text within one element");
@@ -305,9 +302,6 @@ window.ConsoleHtmlComments = (() => {
         }
         dismiss();
         if (!applySource()) return;
-        if (!selected) return;
-        if (markdown) return applyMarkdown(model.change(selected,"insert",
-          model.insert(tag,rows.valueAsNumber,cols.valueAsNumber)));
         const msg=model.insert(selected,tag,rows.valueAsNumber,cols.valueAsNumber);
         dirty=true;
         record(msg);
@@ -329,7 +323,7 @@ window.ConsoleHtmlComments = (() => {
     }
     async function preview(action) {
       if (saving) return;
-      if (!action && !applySource()) return;
+      if (!action && !markdown && !applySource()) return;
       const body={path,revision,...action};
       if (markdown && !action) body.markdown=model.source;
       else if (!action) {
@@ -466,10 +460,10 @@ window.ConsoleHtmlComments = (() => {
       const groups=[];
       let total=0;
       if (needle) for (const node of model.nodes.values()) {
-        const raw=markdown ? node.raw : node.parts[0];
-        if (!markdown && (!leaves.has(node.id) || node.parts.length!==1 || typeof raw!=="string" || raw.includes("<"))) continue;
-        if (!markdown) decoder.innerHTML=raw;
-        const text=markdown ? raw : decoder.value;
+        const raw=node.parts[0];
+        if (!leaves.has(node.id) || node.parts.length!==1 || typeof raw!=="string" || raw.includes("<")) continue;
+        decoder.innerHTML=raw;
+        const text=decoder.value;
         let hits=0;
         for (let pos=text.indexOf(needle);pos>=0;pos=text.indexOf(needle,pos+needle.length)) hits++;
         if (hits) groups.push({node,text,first:total,hits});
@@ -477,29 +471,19 @@ window.ConsoleHtmlComments = (() => {
       }
       current=total ? (current+step+total)%total : 0;
       count.textContent=(total ? current+1 : 0)+" / "+total;
-      if (markdown) frame.querySelector(".hc-match")?.classList.remove("hc-match");
-      if (!total) { port?.postMessage({op:"locate"}); return; }
+      if (!total) { port.postMessage({op:"locate"}); return; }
       const match=groups.find(g=>current<g.first+g.hits);
       let start=-needle.length;
       for (let i=match.first;i<=current;i++) start=match.text.indexOf(needle,start+needle.length);
       const end=start+needle.length;
       if (!replace) {
-        if (markdown) {
-          match.node.element.classList.add("hc-match");
-          match.node.element.scrollIntoView({block:"center"});
-        } else port.postMessage({op:"locate",id:match.node.id,text:match.text,start,end});
+        port.postMessage({op:"locate",id:match.node.id,text:match.text,start,end});
         return;
       }
       const value=replacement.value, all=replace==="all";
       if ((all ? total : 1)*value.length>10*1024*1024) {
         count.textContent=tr("置換後のサイズが大きすぎます","Replacement too large");
         return;
-      }
-      if (markdown) {
-        const {node,text}=match;
-        if (all) applyMarkdown(model.replaceAll(groups,needle,value));
-        else applyMarkdown(model.change(node,"edit",text.slice(0,start)+value+text.slice(end)));
-        return find();
       }
       const values=[];
       for (const {node,text} of all ? groups : [match]) {
@@ -520,10 +504,7 @@ window.ConsoleHtmlComments = (() => {
     query.onkeydown=e=>{ if (e.key==="Enter" && !e.isComposing) find(e.shiftKey ? -1 : 1); };
     function display(next) {
       if (block.disabled || !applySource()) return;
-      if (tab==="find" && next!=="find") {
-        if (markdown) frame.querySelector(".hc-match")?.classList.remove("hc-match");
-        else port.postMessage({op:"locate"});
-      }
+      if (tab==="find" && next!=="find") port.postMessage({op:"locate"});
       tab=next;
       selectionChanged(null);
       panel.hidden=!!tab;
@@ -560,12 +541,12 @@ window.ConsoleHtmlComments = (() => {
     const hint = h("span",{role:"status",class:"hc-hint"});
     const inspector=h("div",{class:"hc-fields"});
     const attr=action("",tr("属性","Attributes"),()=>openSheet(false));
-    const markup=btn(markdown?"Markdown":"HTML",()=>openSheet(true));
+    const markup=btn("HTML",()=>openSheet(true));
     const tools=h("div",{class:"hc-float",hidden:true},attr,up,down,
       btn(tr("複製","Duplicate"),()=>change("duplicate")),markup,btn(tr("削除","Delete"),()=>change("remove")));
     const opening=h("code"), closing=h("code");
     const box=h("textarea",{"data-ephemeral":"",spellcheck:"false",rows:10,
-      "aria-label":markdown ? tr("Markdownを編集","Edit Markdown") : tr("タグの内側のHTMLを編集","Edit HTML between the tags")});
+      "aria-label":tr("タグの内側のHTMLを編集","Edit HTML between the tags")});
     const apply=btn(tr("適用","Apply"),applySource);
     const pretty=btn(tr("整形","Format HTML"),()=>{
       // Only indent whitespace between block siblings. Preserve text, inline and raw content.
@@ -599,10 +580,10 @@ window.ConsoleHtmlComments = (() => {
       controls();
     });
     const codeArea=h("div",{class:"hc-codearea"},
-      h("div",{class:"hc-actions"},h("b",{text:markdown ? tr("選択範囲の原文","Block source") : tr("選択要素のHTML","Selection HTML")}),pretty,apply),
+      h("div",{class:"hc-actions"},h("b",{text:tr("選択要素のHTML","Selection HTML")}),pretty,apply),
       h("div",{class:"hc-code"},opening,box,closing),cancelBox);
     const panel=h("div",{class:"hc-side hc-source"},hint,crumbs,inspector,codeArea);
-    const elements=btn(markdown ? "Markdown" : tr("要素 / HTML","Element / HTML"),()=>openSheet(false));
+    const elements=btn(tr("要素 / HTML","Element / HTML"),()=>openSheet(false));
     const tabs=h("div",{class:"hc-tabs"},elements,cssTab,action("×",tr("パネルを閉じる","Close panel"),closeSheet));
     const right=h("aside",{class:"hc-inspector"},tabs,panel,extra);
     function closeSheet() {
@@ -630,21 +611,20 @@ window.ConsoleHtmlComments = (() => {
       action("×",tr("閉じる","Close headings"),()=>nav.classList.remove("open"))),filter,outline);
     function headings() {
       if (!model) return;
+      if (markdown) return model.outline();
       const q=filter.value.toLowerCase(), frag=document.createDocumentFragment();
       const decoder=document.createElement("template");
       let i=0;
       for (const n of model.nodes.values()) {
-        if (!(markdown ? /^h[1-6]$/ : /^h[1-3]$/).test(n.tag)) continue;
-        if (!markdown && n.id>=0 && !present?.has(n.id)) continue;
-        if (!markdown) decoder.innerHTML=model.render(n.parts);
-        const label=(markdown ? n.element : decoder.content).textContent.trim().slice(0,160) || n.tag;
+        if (!/^h[1-3]$/.test(n.tag) || (n.id>=0 && !present?.has(n.id))) continue;
+        decoder.innerHTML=model.render(n.parts);
+        const label=decoder.content.textContent.trim().slice(0,160) || n.tag;
         i++;
         if (!label.toLowerCase().includes(q)) continue;
         const item=btn(label,()=>{
-          if (!markdown && !applySource()) return;
+          if (!applySource()) return;
           nav.classList.remove("open");
-          if (markdown) selectMarkdown(n,true);
-          else port?.postMessage({op:"select",id:n.id,center:true});
+          port?.postMessage({op:"select",id:n.id,center:true});
         });
         item.dataset.level=n.tag[1];
         item.dataset.num=String(i).padStart(2,"0");
@@ -679,7 +659,7 @@ window.ConsoleHtmlComments = (() => {
       positionTools();
     }
     function viewMode(on) {
-      if (on && (!applySource() || block.disabled)) return;
+      if (!markdown && on && (!applySource() || block.disabled)) return;
       if (on) {
         nav.classList.remove("open");
         closeSheet();
@@ -688,23 +668,19 @@ window.ConsoleHtmlComments = (() => {
       dialog.classList.toggle("hc-preview",on);
       editMode.setAttribute("aria-pressed",!on);
       previewMode.setAttribute("aria-pressed",on);
-      port?.postMessage({op:"preview",on,id:selected?.id});
+      if (markdown) model?.mode(on);
+      else port?.postMessage({op:"preview",on,id:selected?.id});
       if (!on) positionTools();
       closeMenu();
     }
     function positionTools() {
-      if (markdown && frame && selected) {
-        const bounds=selected.element.getBoundingClientRect(), parent=frame.getBoundingClientRect();
-        rect={top:bounds.top-parent.top,bottom:bounds.bottom-parent.top,right:bounds.right-parent.left};
-      }
       if (!frame || !selected || !rect || previewing) return;
       const f=frame.getBoundingClientRect(), k=f.width/frame.offsetWidth;
       const top=f.top+rect.top*k, bottom=f.top+rect.bottom*k;
       const w=tools.offsetWidth, h=tools.offsetHeight;
       const x=Math.max(f.left+4, Math.min(f.right-w-4,f.left+rect.right*k-w));
       // At the top, a bar below a short line would intercept the next paragraph.
-      const y=markdown && narrow.matches && bottom+h+12<f.bottom ? f.bottom-h-12 :
-        top-f.top>=h*2+8 ? top-h-9 : bottom+h+12<f.bottom ? f.bottom-h-12 : f.top+5;
+      const y=top-f.top>=h*2+8 ? top-h-9 : bottom+h+12<f.bottom ? f.bottom-h-12 : f.top+5;
       tools.style.visibility=bottom<f.top || top>f.bottom ? "hidden":"visible";
       tools.style.left=Math.min(innerWidth-w-4,Math.max(4,x))+"px";
       tools.style.top=Math.max(f.top+4,y)+"px";
@@ -724,12 +700,12 @@ window.ConsoleHtmlComments = (() => {
     const stepForward=action("↷",tr("やり直し","Redo edit"),()=>travel(1));
     const kind=h("span",{class:"hc-kind"});
     const code=action("</>",tr("コード","Code"),()=>format("code"));
-    const clear=btn(tr("解除","Clear formatting"),()=>markdown ? formatMarkdown(range,"clear") : change("unwrap"));
+    const clear=btn(tr("解除","Clear formatting"),()=>change("unwrap"));
     styles.append(code,link,clear);
     const para=btn(tr("段落","Paragraph"),()=>insertMenu("p"));
     const table=btn(tr("表","Table"),insertMenu);
     const ul=btn(tr("リスト","List"),()=>insertMenu("ul"));
-    const sheetButton=btn(markdown ? tr("原文","Source") : tr("要素","Element"),()=>openSheet(false));
+    const sheetButton=btn(tr("要素","Element"),()=>openSheet(false));
     const formatBar=h("div",{class:"hc-format"},stepBack,stepForward,kind,styles,add,para,table,ul,sheetButton);
     const editingBar=h("div",{class:"hc-edit",hidden:true},topbar,formatBar);
     const workspace=h("div",{class:"hc-main"},nav,stage,tools,side,right);
@@ -779,12 +755,6 @@ window.ConsoleHtmlComments = (() => {
       if (replaying || saving || block.disabled || !applySource()) return;
       const next=cursor+direction;
       if (next<0 || next>journal.length) return;
-      if (markdown) {
-        const msg=journal[direction>0 ? cursor : next];
-        cursor=next;
-        refreshMarkdown(msg,direction>0);
-        return;
-      }
       const id=selected?.id;
       replaying=true;
       lastInput=0;
@@ -817,15 +787,15 @@ window.ConsoleHtmlComments = (() => {
       save.disabled = saving || block.disabled || !pending();
       apply.disabled = saving || box.value === original;
       back.disabled = saving;
-      stepBack.disabled=!cursor && box.value===original;
-      stepForward.disabled=cursor>=journal.length || box.value!==original;
       diff.disabled=save.disabled;
-      if (!model) return;
       if (markdown) {
-        badge.textContent=pending()?tr("未保存","Unsaved"):tr("保存済み","Saved");
-        badge.classList.toggle("dirty",pending());
+        badge.textContent=dirty?tr("未保存","Unsaved"):tr("保存済み","Saved");
+        badge.classList.toggle("dirty",dirty);
         return;
       }
+      stepBack.disabled=!cursor && box.value===original;
+      stepForward.disabled=cursor>=journal.length || box.value!==original;
+      if (!model) return;
       const places=new Set(model.patches().map(([id])=>id));
       if (box.value!==original && selected) places.add(selected.id);
       const total=places.size+changedCSS.size;
@@ -834,11 +804,6 @@ window.ConsoleHtmlComments = (() => {
     }
     box.addEventListener("input", controls);
     function applySource() {
-      if (markdown) {
-        if (selected && box.value!==original) applyMarkdown(model.change(selected,"edit",box.value));
-        if (!tab) right.classList.remove("open");
-        return true;
-      }
       if (!apply.disabled && selected) {
         const template = document.createElement("template");
         template.innerHTML = box.value;
@@ -867,22 +832,6 @@ window.ConsoleHtmlComments = (() => {
         h3:tr("見出し 3","Heading 3"),blockquote:tr("引用","Quote")}[node?.tag]||"")+(node?" <"+node.tag+">":tr("未選択","No selection"));
       clear.disabled=!/^(strong|em|code|a|b|i)$/.test(node?.tag);
       add.disabled=para.disabled=table.disabled=ul.disabled=!node;
-      if (markdown) {
-        frame?.querySelector(".hc-selected")?.classList.remove("hc-selected");
-        node?.element.classList.add("hc-selected");
-        kind.textContent=node ? (node.first===node.last ? tr(node.first+"行目","Line "+node.first) :
-          tr(node.first+"〜"+node.last+"行目","Lines "+node.first+"–"+node.last)) : tr("未選択","No selection");
-        hint.textContent=node ? kind.textContent : tr("編集するブロックを選択","Select a block to edit");
-        codeArea.hidden=!node;
-        box.value=node?.raw || "";
-        original=box.value;
-        up.disabled=!node || !model.neighbor(node,-1);
-        down.disabled=!node || !model.neighbor(node,1);
-        headings();
-        controls();
-        positionTools();
-        return;
-      }
       attributes();
       headings();
       attr.disabled=!(node?.id>=0 && node.attrs);
@@ -913,7 +862,6 @@ window.ConsoleHtmlComments = (() => {
     function change(op,html) {
       if (!selected || saving) return;
       if (op !== "html" && box.value !== original && !applySource()) return;
-      if (markdown) return applyMarkdown(model.change(selected,op));
       const msg = model.change(selected,op,html);
       dirty = true;
       record(msg);
@@ -980,7 +928,11 @@ window.ConsoleHtmlComments = (() => {
       try {
         const info = await api(endpoint+"/edit?"+new URLSearchParams({path}));
         if (!dialog.open) return;
-        model = markdown ? ConsoleMarkdownDraft(info.markdown,tr) : draft(info.tree);
+        model = markdown ? ConsoleMarkdownEditor({
+          initial:info.markdown,tr,btn,action,popup,dismiss,safeLink,renderMarkdown,formatBar,
+          filter,outline,nav,viewMode,save:()=>{if (!save.disabled && !pop.open) preview(null);},
+          change:value=>{dirty=value; controls();}
+        }) : draft(info.tree);
         dialog.classList.add("hc-studio");
         elements.setAttribute("aria-pressed","true");
         viewMode(false);
@@ -994,7 +946,7 @@ window.ConsoleHtmlComments = (() => {
         versions.disabled = !history.length;
         undo.disabled = !info.canUndo;
         hint.textContent = tr("編集する要素をタップ","Select an element");
-        choose(null);
+        if (markdown) controls(); else choose(null);
         show(false);
         side.hidden = bar.hidden = true;
         editingBar.hidden = false;
@@ -1011,6 +963,7 @@ window.ConsoleHtmlComments = (() => {
       if (!force && !discard()) return;
       acknowledge?.(false);
       port?.close();
+      if (markdown) model?.destroy();
       port = model = init = rect = null;
       journal.length=cursor=0;
       previewing=false;
@@ -1027,7 +980,7 @@ window.ConsoleHtmlComments = (() => {
       changedCSS.clear();
       block.disabled=false;
       invalidCSS.textContent=source.value=query.value=replacement.value="";
-      choose(null);
+      if (markdown) controls(); else choose(null);
       panel.classList.remove("shown");
       editingBar.hidden = true;
       bar.hidden = side.hidden = false;
@@ -1045,12 +998,19 @@ window.ConsoleHtmlComments = (() => {
 
     if (markdown) {
       dialog.classList.add("hc-markdown-dialog");
-      cssTab.hidden=pretty.hidden=attr.hidden=opening.hidden=closing.hidden=true;
-      tools.prepend(markup);
-      box.addEventListener("select", markdownRange);
-      box.addEventListener("input", markdownRange);
-      box.addEventListener("keyup", markdownRange);
-      box.addEventListener("pointerup", markdownRange);
+      text.remove();
+      pick.remove();
+      right.remove();
+      tools.remove();
+      zoomer.remove();
+      searchTab.remove();
+      navButton.title=tr("目次","Contents");
+      navButton.setAttribute("aria-label",navButton.title);
+      nav.querySelector("strong").textContent=navButton.title;
+      const modeLabel=()=>{editMode.textContent=narrow.matches ? tr("原文","Source") : tr("分割表示","Split view");};
+      modeLabel();
+      narrow.addEventListener("change",modeLabel);
+      dialog.addEventListener("close",()=>narrow.removeEventListener("change",modeLabel),{once:true});
     }
     function show(visible) {
       side.classList.toggle("shown", visible);
@@ -1238,102 +1198,6 @@ window.ConsoleHtmlComments = (() => {
       }
     }
 
-    function markdownRange() {
-      if (!selected) return;
-      const {selectionStart:start,selectionEnd:end}=box;
-      selectionChanged(start<end ? {start,end} : null);
-    }
-    function formatMarkdown(chosen,tag,href) {
-      if (!chosen || !selected) return;
-      const {start,end}=chosen, text=box.value.slice(start,end);
-      if (!text) return;
-      let value;
-      if (tag==="clear") {
-        value=text.replace(/^(\*\*|__|\*|_|`+)([\s\S]+)\1$/, "$2").replace(/^\[([^\]]+)\]\(.*\)$/,"$1");
-        if (value===text) {
-          hint.textContent=tr("記号を含めて原文を選択してください","Select the source including formatting marks");
-          return;
-        }
-      } else if (tag==="a") {
-        value="["+text.replaceAll("]","\\]")+"]("+href.replaceAll(" ","%20").replaceAll("(","%28").replaceAll(")","%29")+")";
-      } else {
-        const fence=tag==="code" ? "`".repeat(1+(text.match(/`+/g)||[]).reduce((n,s)=>Math.max(n,s.length),0)) :
-          tag==="strong" ? "**" : "*";
-        const pad=tag==="code" && /^`|`$/.test(text) ? " " : "";
-        value=fence+pad+text+pad+fence;
-      }
-      box.setRangeText(value,start,end,"select");
-      applyMarkdown(model.change(selected,"edit",box.value));
-    }
-    function applyMarkdown(msg) {
-      if (!msg) return;
-      record(msg,false);
-      refreshMarkdown(msg,true);
-    }
-    function refreshMarkdown(msg,forward) {
-      model.replay(msg,forward);
-      model.mount(frame.firstElementChild,renderMarkdown);
-      dirty=model.dirty;
-      const id=forward ? msg.id : msg.previous;
-      choose(model.nodes.get(id) || model.nodes.get(model.nodes.size-1));
-      if (!tab) selected.element.scrollIntoView({block:"nearest"});
-      positionTools();
-    }
-    function selectMarkdown(node,center=false) {
-      if (!node || previewing) return;
-      if (tab) display("");
-      if (box.value!==original && selected!==node) {
-        // Applying a draft may split a block and shift the clicked block's index.
-        const offset=node.start, delta=model.source.length, later=node.start>selected.start;
-        applySource();
-        const start=offset+(later ? model.source.length-delta : 0);
-        node=[...model.nodes.values()].find(n=>n.start<=start && n.end>=start);
-        if (!node) return;
-      }
-      if (node!==selected) choose(node);
-      if (center) node.element.scrollIntoView({block:"center"});
-      positionTools();
-    }
-    function mountMarkdown(view,body) {
-      model.mount(body,renderMarkdown);
-      headings();
-      if (!model.source.trim()) choose(model.nodes.get(0));
-      view.addEventListener("scroll",positionTools);
-      view.addEventListener("keydown",e=>{
-        if (!model || previewing || (e.key!=="Enter" && e.key!==" ")) return;
-        const el=e.target.closest("[data-block]");
-        if (!el) return;
-        e.preventDefault();
-        selectMarkdown(model.nodes.get(Number(el.dataset.block)));
-        openSheet(true);
-      });
-      view.addEventListener("click",e=>{
-        const el=e.target.closest("[data-block]");
-        if (!el || !model || previewing) return;
-        selectMarkdown(model.nodes.get(Number(el.dataset.block)));
-      });
-      const selectText=()=>{
-        const sel=window.getSelection();
-        if (!model || previewing || !sel?.rangeCount || sel.isCollapsed || box.value!==original) return;
-        const first=sel.getRangeAt(0).startContainer;
-        const el=(first.nodeType===Node.ELEMENT_NODE ? first : first.parentElement)?.closest("[data-block]");
-        if (!el || !body.contains(el) || !el.contains(sel.focusNode) || !el.contains(sel.anchorNode)) return;
-        const node=model.nodes.get(Number(el.dataset.block));
-        selectMarkdown(node);
-        const text=sel.toString(), start=box.value.indexOf(text);
-        // Rendered characters need not map one-to-one to source (links, escapes, entities).
-        if (start<0 || start!==box.value.lastIndexOf(text)) {
-          selectionChanged(null);
-          hint.textContent=tr("原文で文字を選択してください","Select text in the source");
-          return;
-        }
-        box.setSelectionRange(start,start+text.length);
-        markdownRange();
-      };
-      view.addEventListener("mouseup",selectText);
-      view.addEventListener("touchend",selectText);
-    }
-
     function renderMarkdown(container, source, mapBlocks) {
       const fragment = ConsolePreview.markdown(source, mapBlocks);
       for (const a of fragment.querySelectorAll("a[href]")) {
@@ -1369,7 +1233,7 @@ window.ConsoleHtmlComments = (() => {
         stage.replaceChildren(view);
         if (model) {
           overlay=null;
-          mountMarkdown(view,body);
+          model.mount(stage,view,body);
           view.scrollTop=ratio*Math.max(0,view.scrollHeight-view.clientHeight);
           return true;
         }
@@ -1450,10 +1314,11 @@ window.ConsoleHtmlComments = (() => {
       }
     });
     const unregister = window.ConsoleNet.busy(() =>
-      pending() || Array.from(dialog.querySelectorAll("textarea:not(.hc-source textarea,.hc-extra textarea)")).some(box => box.value.length > 0));
+      pending() || Array.from(dialog.querySelectorAll("textarea:not(.hc-source textarea,.hc-extra textarea,.hc-md-input)")).some(box => box.value.length > 0));
     dialog.addEventListener("close", () => {
       port?.close();
       overlay?.close();
+      if (markdown) model?.destroy();
       resize.disconnect();
       unregister();
       acknowledge?.(false);

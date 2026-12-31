@@ -41,7 +41,12 @@ async function viewer(t, engine, width, colorScheme) {
     }
     const body=request.postDataJSON();
     if (pathname.endsWith('/edit')) {
-      if (body.preview) return json({diff:'-'+doc.markdown+'\n+'+body.markdown});
+      if (body.preview) {
+        const before=doc.markdown.split('\n'), after=body.markdown.split('\n');
+        const at=before.findIndex((line,i)=>after[i]!==line);
+        return json({diff:['--- current','+++ proposed','@@ '+(at+1)+' @@',
+          ...before.slice(Math.max(0,at-2),at),'-'+before[at],'+'+after[at],...after.slice(at+1,at+3)].join('\n')});
+      }
       saves.push(body);
       doc.markdown=body.markdown;
       doc.revision+='1';
@@ -92,87 +97,73 @@ for (const engine of engines) for (const width of [1440,390]) for (const theme o
     assert.deepEqual(errors,[]);
     if(width===390) await click('コメント');
     await shot(width===390?'phone-comments':'pc-comments');
+    assert.equal(await dialog.getByText(/要素を選択|文字を選択/).count(),0);
     await click('編集');
-    const paper=inner.locator('.hc-paper'), box=dialog.locator('.hc-source textarea');
-    await paper.locator('h1[data-block]').waitFor();
-    const top=dialog.locator('.hc-top');
-    assert.ok(await top.evaluate(e=>e.scrollWidth<=e.clientWidth && e.offsetHeight<=64));
-    if(width===390) await click('見出し');
-    await dialog.locator('.hc-outline button').filter({hasText:'地域別'}).click();
-    await paper.locator('td').first().click();
-    assert.match(await box.inputValue(),/^\| 地域 .*\n\| --- .*\n\| 東京 .*\n\| 大阪 .*\|$/);
-    await paper.locator('li').first().click();
-    assert.equal(await box.inputValue(),'- 新規のお申し込みは80件\n- 継続のお申し込みは40件');
-    await paper.locator('strong').click();
+    const cm=dialog.locator('.cm-content');
+    await cm.waitFor();
+    assert.equal(await dialog.locator('.hc-float,.hc-inspector').count(),0);
+    assert.equal(await dialog.getByRole('button',{name:/適用|複製|削除|要素/}).count(),0);
+    assert.equal(await inner.isVisible(),width===1440);
+    assert.ok(await dialog.locator('.hc-top').evaluate(e=>e.scrollWidth<=e.clientWidth && e.offsetHeight<=64));
     await shot(width===390?'phone-edit':'pc-edit');
-    if(width===390) await dialog.locator('.hc-float').getByText('Markdown').click();
-    await box.fill('申込件数は **132件** でした。');
-    if(width===390) await shot('phone-sheet');
-    await click('適用');
-    await paper.getByText('132件').waitFor();
+    if(width===390) await click('目次');
+    await dialog.locator('.hc-outline button').filter({hasText:'地域別'}).click();
+    await page.keyboard.press('End');
+    await page.keyboard.insertText('（確定）');
+    assert.ok((await cm.innerText()).includes('## 地域別の集計（確定）'));
     await click('元に戻す');
-    await paper.getByText('120件').waitFor();
+    assert.ok(!(await cm.innerText()).includes('（確定）'));
     await click('やり直し');
-    await paper.getByText('132件').waitFor();
+    assert.ok((await cm.innerText()).includes('（確定）'));
     await click('プレビュー');
-    assert.equal(await dialog.locator('.hc-float').isVisible(),false);
-    await click('編集');
-    await click('挿入');
-    await dialog.locator('.hc-pop').getByText('表',{exact:true}).click();
-    assert.equal(await paper.locator('table').count(),2);
-    await click('元に戻す');
+    await inner.getByText(/地域別の集計（確定）/).waitFor();
+    assert.equal(await cm.isVisible(),false);
+    if(width===390) await shot('phone-preview');
+    await click(width===390?'原文':'分割表示');
     await click('保存');
     await dialog.locator('.hc-diff').waitFor();
+    if(width===390) await shot('phone-sheet');
     assert.equal(saves.length,0);
     await click('保存を確定');
     await dialog.locator('.hc-bar').waitFor();
-    assert.equal(saves[0].markdown,sample.replace('120件','132件'));
+    assert.equal(saves[0].markdown,sample.replace('地域別の集計','地域別の集計（確定）'));
     assert.deepEqual(errors,[]);
-
   });
 }
 
-for (const engine of engines) test(engine+' Markdown formatting, insertions and search',async t=>{
-  const {page,dialog,inner,click,errors,saves}=await viewer(t,engine,1440,'light');
+for (const engine of engines) test(engine+' Markdown inline formatting, lists, search and insertions',async t=>{
+  const {page,dialog,inner,click,errors}=await viewer(t,engine,1440,'light');
   await click('編集');
-  await inner.locator('p[data-block]').first().click();
-  const box=dialog.locator('.hc-source textarea');
-  const select=async text=>{
-    await box.evaluate((el,text)=>{
-      const at=el.value.indexOf(text);
-      if(at<0) throw Error('missing '+text+' in '+el.value);
-      el.focus();
-      el.setSelectionRange(at,at+text.length);
-      el.dispatchEvent(new Event('select'));
-    },text);
+  const cm=dialog.locator('.cm-content');
+  await cm.click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('Alpha');
+  const selectAll=async()=>{
+    await cm.focus();
+    await page.keyboard.press('Control+a');
   };
-  for (const [label,expected] of [['強調','*申込*'],['太字','**申込**'],['コード','`申込`'],['リンク','[申込](https://example.org)']]) {
-    await select('申込');
+  for (const [label,expected] of [['斜体','*Alpha*'],['太字','**Alpha**'],['コード','`Alpha`'],
+    ['リンク','[Alpha](https://example.org)'],['箇条書き','- Alpha'],['番号付きリスト','1. Alpha'],
+    ['引用','> Alpha'],['見出し','## Alpha']]) {
+    await selectAll();
     await click(label);
     if(label==='リンク') {
       await dialog.getByLabel('URL',{exact:true}).fill('https://example.org');
-      await click('リンクを追加');
+      await click('リンクを挿入');
     }
-    assert.ok((await box.inputValue()).startsWith(expected));
-    await select(expected);
-    await click('解除');
-    assert.ok((await box.inputValue()).startsWith('申込'));
-  }
-  for(const [label,source] of [['段落','新しい段落'],['箇条書き','- 項目 1'],['番号付きリスト','1. 項目 1']]) {
-    await click('挿入');
-    await dialog.locator('.hc-pop').getByText(label,{exact:true}).click();
-    assert.ok((await box.inputValue()).startsWith(source));
+    if(label==='見出し') await click('見出し 2');
+    assert.equal((await cm.innerText()).trim(),expected);
     await click('元に戻す');
+    assert.equal((await cm.innerText()).trim(),'Alpha');
   }
+  await cm.focus();
+  await page.keyboard.press('End');
+  await click('表');
+  await click('表を挿入');
+  await inner.locator('table').waitFor();
+  assert.ok((await cm.innerText()).includes('Alpha'));
   await click('検索');
-  await dialog.getByLabel('検索する文字').fill('件');
-  await dialog.getByLabel('置換後の文字').fill('人');
-  await click('すべて置換');
-  await click('完了');
-  await click('保存');
-  await click('保存を確定');
-  await dialog.locator('.hc-bar').waitFor();
-  assert.equal(saves[0].markdown,sample.replaceAll('件','人'));
+  await dialog.locator('.cm-search input').first().waitFor();
   assert.deepEqual(errors,[]);
 });
 
@@ -197,12 +188,14 @@ test('Markdown entry points in conversation and deliverables respect ownership',
 
 for (const engine of engines) test(engine+' Markdown reattaches quotes after an AI edit and resolves',async t=>{
   const {page,dialog,inner,comments,doc,click,errors}=await viewer(t,engine,1440,'light');
-  await click('要素を選択');
-  await inner.locator('td').first().click();
+  await inner.locator('td').first().evaluate(el=>{
+    document.getSelection().selectAllChildren(el);
+    el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));
+  });
   await dialog.locator('.hc-compose textarea').fill('地域名を確認');
   await click('送信');
   await dialog.locator('.hc-list article').waitFor();
-  assert.equal(comments[0].anchor.tag,'td');
+  assert.equal(comments[0].anchor.exact,'東京');
   comments[0].replies.push({role:'agent',body:'更新しました'});
   comments[0].status='needs_person';
   doc.markdown='## お知らせ\n\n最新のデータです。\n\n'+sample;
@@ -216,10 +209,10 @@ for (const engine of engines) test(engine+' Markdown reattaches quotes after an 
   assert.equal(await page.locator('.hc-dialog iframe').count(),0);
 });
 
-test('Markdown inspector has accessible controls',async t=>{
+test('Markdown editor has accessible controls',async t=>{
   const {page,inner,click}=await viewer(t,'chromium',1440,'light');
   await click('編集');
-  await inner.locator('p[data-block]').first().click();
+  await page.locator('.cm-content').waitFor();
   await page.addScriptTag({path:require.resolve('axe-core/axe.min.js')});
   const violations=await page.evaluate(async()=>{
     const result=await axe.run(document.querySelector('.hc-dialog'),{
@@ -227,4 +220,34 @@ test('Markdown inspector has accessible controls',async t=>{
     return result.violations.map(v=>[v.id,v.nodes.map(n=>n.target)]);
   });
   assert.deepEqual(violations,[]);
+});
+
+test('Markdown keeps the full source editable if CodeMirror is unavailable',async t=>{
+  const {page,dialog,click,saves}=await viewer(t,'chromium',390,'light');
+  await page.route('**/vendor-codemirror.min.js',route=>route.abort());
+  await click('編集');
+  const source=dialog.locator('.hc-md-input');
+  assert.equal(await source.inputValue(),sample.replaceAll('\r\n','\n'));
+  await source.fill('# 新しい見出し\n\n[注]: https://example.org\n');
+  await source.press('Control+s');
+  await click('保存を確定');
+  await dialog.locator('.hc-bar').waitFor();
+  assert.equal(saves[0].markdown,'# 新しい見出し\r\n\r\n[注]: https://example.org\r\n');
+});
+
+test('Markdown direct typing, Ctrl+S and reopening preserve the full document',async t=>{
+  const {page,dialog,click,saves,errors}=await viewer(t,'chromium',1440,'dark');
+  await click('編集');
+  const cm=dialog.locator('.cm-content');
+  await cm.click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('# Revised\n\n[ref]: https://example.org');
+  await page.keyboard.press('Control+s');
+  await click('保存を確定');
+  await dialog.locator('.hc-bar').waitFor();
+  assert.equal(saves[0].markdown,'# Revised\r\n\r\n[ref]: https://example.org');
+  await click('編集');
+  await cm.waitFor();
+  assert.ok((await cm.innerText()).includes('[ref]: https://example.org'));
+  assert.deepEqual(errors,[]);
 });

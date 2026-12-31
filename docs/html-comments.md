@@ -14,28 +14,29 @@ Markdown into the scripted HTML frame. The HTML-only `/view` endpoint returns 40
 The preview's image URL restrictions apply. Relative images work best when the
 conversation includes the matching sibling attachment. Links stay inactive while reviewing.
 
-**Edit** opens the same heading list, document and inspector. Select a block and change
-its Markdown in the right panel. On a phone, tap **Markdown** on the floating toolbar
-to open the bottom sheet. The line numbers refer to the current draft. A list, table,
-fenced code block or quotation is edited as a unit. The editor uses the top-level
-token's line range and keeps surrounding blank lines. **Apply** renders the draft again,
-so a change can split or merge blocks. You can move, duplicate or delete a block.
+Highlight text to comment. Markdown opens in text selection mode and has no mode switch.
+Comments on previously selected elements remain available.
 
-Select characters in the source to apply **Emphasis**, **Bold**, **Code** or **Link**.
-For a unique literal match, you can also select text directly in the document.
-Include the Markdown delimiters when clearing formatting. **Insert** adds a paragraph,
-bulleted list, numbered list or table after the current block. **Find** searches the
-source of visible blocks, including Markdown punctuation. Reference definitions outside
-those blocks stay untouched. HTML-specific controls for tags, attributes and CSS are hidden.
+**Edit** opens the complete Markdown source alongside a live preview. Choose a heading
+in **Contents** to move the cursor to its source line. On a phone, switch between
+**Source** and **Preview** and swipe the formatting row to see more commands.
+On a larger screen, **Preview** expands the rendered document and **Split view**
+returns to editing.
 
-Undo and redo work on unsaved source edits. **Save** shows the source diff before
-**Confirm save**. The two formats share revision checks, history limits and restore
-operations. An external edit causes a conflict even if only a different block changed.
-The settings key and URLs retain the name `html-comments` for compatibility.
+Type anywhere in the source, including reference definitions. The toolbar inserts
+Markdown at the cursor or formats a selection. Choose **Heading** for levels 1–6,
+**Bold**, **Italic**, **Link**, **Code**, **Bulleted list**, **Numbered list**,
+**Quote** or **Table**. **Find** opens CodeMirror search. If the library cannot load,
+a plain text field keeps the source editable without CodeMirror search.
+
+The arrows undo and redo unsaved changes. **Save** (Ctrl/Cmd+S) shows the diff
+before **Confirm save**. The two formats share revision checks, history limits and
+restore operations. An external edit causes a conflict even if only a different
+section changed. The settings key and URLs retain the name `html-comments` for compatibility.
 
 ## Ask for a change
 
-1. Choose **Select text** and highlight up to 1,000 characters, or choose **Pick element**
+1. Highlight up to 1,000 characters. In HTML, you can also choose **Pick element**
    and click a chart, image or table cell. Check the quote shown in the Console before sending.
 2. Write a request such as “Add units to both axes” and choose **Send** (Ctrl/Cmd+Enter).
    Each comment or reply can contain up to 10,000 characters. The Console saves it and

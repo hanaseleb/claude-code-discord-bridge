@@ -269,5 +269,5 @@ window.ConsoleNoteEdit = (() => {
     return { dirty, cancel };
   }
 
-  return { start, diff };
+  return { start, diff, loadLibrary, syncScroll };
 })();
