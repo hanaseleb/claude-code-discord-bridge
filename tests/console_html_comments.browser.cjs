@@ -786,6 +786,8 @@ for (const engine of engines) test(engine + ' streams the AI draft into the comm
   assert.ok(await top('.hc-messages:not(.hc-live)') < await top('.hc-live'));
   assert.ok(await top('.hc-live') < await top('.hc-chip'));
   assert.ok(await top('.hc-chip') < await top('textarea'));
+  await card.locator('textarea').scrollIntoViewIfNeeded();
+  assert.ok(await card.locator('.hc-chip').evaluate(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
   if (process.env.MD_SHOTS) await page.screenshot({path:path.join(process.env.MD_SHOTS, 'html-comment-draft.png')});
   doc.comments[0].replies.push({role:'agent', body:'Changed the heading'});
   Object.assign(doc.comments[0], {status:'needs_person', activity:undefined, draft:undefined});

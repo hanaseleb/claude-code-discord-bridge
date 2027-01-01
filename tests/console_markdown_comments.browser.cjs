@@ -274,6 +274,8 @@ for (const engine of engines) test(engine+' Markdown streams the AI draft until 
   assert.ok(await top('.hc-messages:not(.hc-live)') < await top('.hc-live'));
   assert.ok(await top('.hc-live') < await top('.hc-chip'));
   assert.ok(await top('.hc-chip') < await top('textarea'));
+  await card.locator('textarea').scrollIntoViewIfNeeded();
+  assert.ok(await card.locator('.hc-chip').evaluate(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
   await shot('markdown-comment-draft');
   comments[0].replies.push({role:'agent',body:'東京の行を直しました'});
   Object.assign(comments[0],{status:'needs_person',activity:undefined,draft:undefined});
