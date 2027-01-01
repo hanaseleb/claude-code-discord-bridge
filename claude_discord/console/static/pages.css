@@ -77,10 +77,6 @@
   .page-row-actions .btn { min-height:44px; }
   .page-card-file .page-file-save, .page-row-actions .page-done { flex-basis:100%; min-height:44px; }
 }
-.page-row-detail > summary { list-style:none; }
-.page-row-detail > summary::-webkit-details-marker { display:none; }
-.page-row-detail > summary::before { content:"▸"; }
-.page-row-detail[open] > summary::before { content:"▾"; }
 /* Console switches (switches.js, ADR-0038): one row per switch, a toggle a thumb can hit. */
 .switch-groups { flex:1; min-height:0; overflow:auto; padding:0 16px 16px; }
 .switch-group { padding-top:12px; }

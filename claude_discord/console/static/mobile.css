@@ -134,8 +134,8 @@ html:not(.phone-compact) :is(#filter-toggle, .usage-icon) { display: none !impor
   .guide-card > .guide-head { display: flex; align-items: center; justify-content: space-between; }
   .guide-toggle { display: inline-block; }
   .guide-toggle, .focus-filters { min-height: 44px; }
-  :is(.guide-toggle, .focus-filters)::after { content: " ▾"; }
-  :is(.guide-toggle, .focus-filters)[aria-expanded=true]::after { content: " ▴"; }
+  :is(.guide-toggle, .focus-filters)::after { content: "▸"; margin-inline-start: 4px; font-size: 20px; line-height: 1; vertical-align: -0.15em; }
+  :is(.guide-toggle, .focus-filters)[aria-expanded=true]::after { content: "▾"; }
   .guide-card:has(.guide-toggle[aria-expanded=false]) > :nth-child(n+3),
   .focus-tools:has([aria-expanded=false]) ~ :is(.place-bar, .effort-bar) { display: none; }
   .guide-card:has(.guide-toggle[aria-expanded=false]) .guide-next,

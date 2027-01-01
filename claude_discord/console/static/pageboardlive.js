@@ -364,17 +364,14 @@ window.ConsoleBoardLive = (() => {
           () => openItem(child.id), "guide-link")));
         group.previousElementSibling.textContent = "↳ " + group.childElementCount;
       }
-      if (count)
-        list.append(
-          h(
-            "li",
-            {},
-            button((show ? "▾ " : "▸ ") + T.done + " " + count, () => {
-              localStorage.setItem(key, show ? "0" : "1");
-              draw();
-            }),
-          ),
-        );
+      if (count) {
+        const more = button(` ${T.done} ${count}`, () => {
+          localStorage.setItem(key, show ? "0" : "1");
+          draw();
+        });
+        more.prepend(h("span", { class: "caret", "aria-hidden": "true", text: show ? "▾" : "▸" }));
+        list.append(h("li", {}, more));
+      }
     };
     draw();
     return list;

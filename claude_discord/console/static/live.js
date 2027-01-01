@@ -54,7 +54,7 @@
     toggle.type = "button";
     toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
     toggle.append(
-      el("span", "live-caret", expanded ? "▾" : "▸"),
+      el("span", "live-caret caret", expanded ? "▾" : "▸"),
       status,
       el("span", "live-latest", !expanded && latest ? `${latest.title}${latest.detail ? " — " + latest.detail : ""}` : ""),
     );

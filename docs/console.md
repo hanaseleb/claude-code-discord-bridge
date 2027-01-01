@@ -191,7 +191,7 @@ screen. At 390 × 844 the list then starts at 118px instead of about 440px. Wide
 unchanged.
 
 - AI usage, message search and the filter become icons on one header row. **📊** opens the usage
-  strip with every backend and **▴** closes it. The 📊 icon turns red with a dot while a backend
+  strip with every backend and **▾** closes it. The 📊 icon turns red with a dot while a backend
   is at its limit or a CLI needs signing in, and yellow while one is only nearly used up.
 - The filter icon opens the filter, **show done**, **save as view** and the chip bars above the
   list (List / Kanban, context and status). Closing keeps every choice, and the icon stays lit while
@@ -236,7 +236,7 @@ get work done rarely changes them, so by default they fold into one line under t
 
 `🤖 Auto: Claude · opus · high ▸`
 
-One tap opens it (`🤖 AI settings ▴`) and every control is back exactly as before — the
+One tap opens it (`🤖 AI settings ▾`) and every control is back exactly as before — the
 manager / this thread AI, the AI for future children and the model line above the reply box.
 Nothing is removed and nothing is
 chosen for you: "Auto" means "as currently set", and the summary names what that is.
@@ -685,7 +685,7 @@ that cannot take work now (a window at 100%, or refused until a set time). A bac
 limit shows **⛔ back HH:MM** with the time remaining.
 
 On a phone the strip folds to the default backend (the one new conversations start with): a
-**+N ▾** button on the same row shows the others, **▴** folds them again. A wide screen always shows
+**+N ▸** button on the same row shows the others, **▾** folds them again. A wide screen always shows
 every backend; the thread view's AI details line does not fold the strip (#1938). Sign-in chips stay
 visible while folded, and so does any other backend that is nearly used up (a window at
 80% or more) or at its limit: it stays out, outlined in yellow or red, until it recovers, and the

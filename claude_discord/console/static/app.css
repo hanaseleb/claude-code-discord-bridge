@@ -693,8 +693,14 @@ html:not(.ai-open) .ai-detail { display: none !important; }
 .timing-dialog .auto-table th { position: static; }
 .timing-dialog code { display: block; min-width: 150px; overflow-wrap: anywhere; }
 .nav .nav-about { color: var(--dim); }
-.nav .nav-settings-caret::before { content: "▸"; color: var(--text); font-size: 20px; line-height: 1; }
+.nav .nav-settings-caret::before { content: "▸"; color: var(--text); }
 .nav .nav-settings-toggle[aria-expanded="true"] .nav-settings-caret::before { content: "▾"; }
+/* Every fold shows the Settings mark: ▸ folded, ▾ open, 20px. <summary> gets it here; scripts use a .caret span. */
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "▸"; margin-inline-end: 4px; }
+details[open] > summary::before { content: "▾"; }
+.nav-settings-caret::before, summary::before, .caret { font-size: 20px; line-height: 1; vertical-align: -0.15em; }
 .nav .nav-settings-body { padding-left: 8px; display: flex; flex-direction: column; gap: 2px; }
 .nav .nav-settings-head { color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 12px 10px 2px; }
 .nav .nav-settings-body > .nav-settings-head:first-child { padding-top: 4px; }

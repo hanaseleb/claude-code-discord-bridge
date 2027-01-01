@@ -234,7 +234,7 @@ window.ConsoleFocus = (() => {
     return h("li", { class: `group focus-rest focus-rest-${key}` + (all ? " has-all" : "") },
       h("button", { type: "button", class: "focus-rest-toggle", "aria-expanded": open ? "true" : "false",
         title: t.hint, onclick: () => toggleRest(key) },
-        h("span", { class: "focus-rest-caret", text: open ? "▾" : "▸" }),
+        h("span", { class: "focus-rest-caret caret", "aria-hidden": "true", text: open ? "▾" : "▸" }),
         h("span", { class: "focus-rest-label", text: t[key] }),
         h("span", { class: "focus-rest-count", text: String(n) }),
         h("span", { class: "focus-rest-action dim", text: open ? t.hide : t.show })), all);

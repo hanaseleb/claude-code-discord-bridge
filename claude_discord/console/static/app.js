@@ -988,7 +988,7 @@ function rowNode({ item, depth, children, rowKey, family, pinId, pinPrevious, pi
   const twisty = children
     ? h("button", { class: "tw", type: "button", "aria-expanded": String(!state.collapsed.has(item.id)),
         "aria-label": item.title || item.thread_name || item.id, onclick: (e) => { e.stopPropagation(); toggleCollapse(item.id); },
-        text: state.collapsed.has(item.id) ? "▸" : "▾" })
+        }, h("span", { class: "caret", "aria-hidden": "true", text: state.collapsed.has(item.id) ? "▸" : "▾" }))
     : (depth ? h("span", { class: "tw", text: "" }) : null);
   return h("li", {
     class: "row" + (family ? (depth ? " family-child" : " family-root") : "") + (window.ConsoleBulk?.has(item.id) ? " bulk-selected" : "") + (state.selected === item.id ? " sel" : "") + (item.bucket === "done" ? " done" : "") +
@@ -1143,7 +1143,7 @@ function headParts(item) {
   if (item.thread_id) parts.push(activityToggle());
   parts.push(h("button", { class: "btn d-more" + (state.drawerOpen ? " on" : ""), type: "button",
     "aria-expanded": state.drawerOpen ? "true" : "false", onclick: toggleDrawer,
-    text: `${state.drawerOpen ? "▴" : "▾"} ${T.details}` }));
+    }, h("span", { class: "caret", "aria-hidden": "true", text: state.drawerOpen ? "▾" : "▸" }), ` ${T.details}`));
   parts.push(...window.ConsoleSlots.controls(item, false));
   return parts;
 }
