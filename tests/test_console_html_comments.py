@@ -675,3 +675,67 @@ async def test_markdown_source_conflicts_and_history(review):
     assert (await client.post(EDIT, headers=WRITE, json=restore)).status == 409
     assert doc.read_text() == "external"
     deliver.assert_not_awaited()
+
+
+async def test_comment_draft_streams_only_that_comments_text(review):
+    import asyncio
+
+    from claude_discord import html_activity, live_runs
+
+    client, _, _, deliver = review
+    client.api._running_thread_ids.return_value = {42}
+    started = asyncio.Event()
+    done = asyncio.Event()
+    tasks = []
+    sent = []
+    live = live_runs.LiveRun(SimpleNamespace(inject_user_message=AsyncMock(return_value=True)))
+
+    async def execute():
+        live_runs.register(42, live)
+        started.set()
+        try:
+            await done.wait()
+        finally:
+            live_runs.unregister(42, live)
+
+    async def dispatch(*args, **kwargs):
+        sent.append(args[1])
+        if not tasks:
+            tasks.append(asyncio.create_task(execute()))
+        else:
+            assert await live_runs.try_inject(42, args[1])
+        return web.Response(status=202)
+
+    async def drafts():
+        data = await (await client.get(URL, params={"path": REF}, headers=AUTH)).json()
+        return [c.get("draft") for c in data["comments"]]
+
+    deliver.side_effect = dispatch
+    try:
+        one = (await (await client.post(URL, headers=WRITE, json=CREATE)).json())["comment"]
+        await started.wait()
+        html_activity.stream(42, "Reading")
+        html_activity.stream(43, "another conversation")
+        assert await drafts() == ["Reading"]
+        html_activity.stream(42, "Reading the file.", complete=True)
+        html_activity.stream(42, "Fixed")
+        assert await drafts() == ["Reading the file.\n\nFixed"]
+
+        two = (await (await client.post(URL, headers=WRITE, json=CREATE)).json())["comment"]
+        html_activity.stream(42, "Fixed the heading.", complete=True)
+        assert await drafts() == ["Reading the file.\n\nFixed the heading.", None]
+        html_activity.read(42, "An unrelated instruction in the chat")
+        html_activity.stream(42, "Unrelated work")
+        assert await drafts() == ["Reading the file.\n\nFixed the heading.", None]
+
+        await client.api.html_comment_repo.reply(one["id"], "agent", "Done", "42")
+        assert await drafts() == [None, None]  # The reply replaced the draft; two is not read yet.
+        html_activity.read(42, sent[1])
+        html_activity.stream(42, "Second")
+        assert await drafts() == [None, "Second"]
+        await client.post(URL + "/" + two["id"] + "/resolve", headers=WRITE)
+        assert await drafts() == [None, None]
+    finally:
+        done.set()
+        await asyncio.gather(*tasks)
+    assert not html_activity.states(42)

@@ -142,6 +142,6 @@ async def try_inject(
     accepted = bool(await inject(text, images))
     if accepted:
         if _live.get(thread_key) is run:
-            html_activity.accepted(thread_key, run.comments)
+            html_activity.accepted(thread_key, run.comments, read=False)
         logger.info("Delivered a message into the running turn of %s", thread_key)
     return accepted

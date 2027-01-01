@@ -8,12 +8,20 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from weakref import WeakValueDictionary
 
+#: The draft is shown as a tail, like the Console's live view; the reply replaces it.
+MAX_DRAFT_CHARS = 4000
+
 
 @dataclass
 class Delivery:
     thread: int
     comment: str
     running: bool = False
+    #: Whether the agent's text belongs to this comment: from the turn it started, or from the
+    #: moment the agent read it mid-turn, until the agent reads any other message.
+    streaming: bool = False
+    said: str = ""
+    draft: str = ""
 
 
 # The Console and Discord both spawn the actual delivery as an asyncio task.
@@ -34,11 +42,37 @@ def delivering(thread: int, comment: str) -> Iterator[None]:
         _current.reset(token)
 
 
-def accepted(thread: int, messages: list[Delivery]) -> None:
+def accepted(thread: int, messages: list[Delivery], *, read: bool = True) -> None:
+    """*read*: the turn starts with this message; False when it waits in a running turn."""
     item = _current.get()
     if item and item.thread == thread and _pending.get(item.comment) is item and not item.running:
         item.running = True
+        item.streaming = item.streaming or read
         messages.append(item)
+
+
+def read(thread: int, text: str) -> None:
+    """The agent read a message mid-turn; only a comment's own message keeps its draft going."""
+    for item in list(_pending.values()):
+        if item.thread == thread:
+            mine = f"/api/html-comments/{item.comment}/replies" in text
+            if mine and not item.streaming:
+                item.said = item.draft = ""
+            item.streaming = mine
+
+
+def stream(thread: int, text: str, *, complete: bool = False) -> None:
+    """The agent's text so far in its current block; *complete* when the block ended."""
+    for item in list(_pending.values()):
+        if item.thread == thread and item.streaming:
+            item.draft = item.said + text
+            if complete:
+                item.said = item.draft + "\n\n"
+
+
+def draft(comment: str) -> str:
+    item = _pending.get(comment)
+    return item.draft[-MAX_DRAFT_CHARS:].strip() if item else ""
 
 
 def ended(messages: list[Delivery]) -> None:

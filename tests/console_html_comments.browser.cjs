@@ -768,3 +768,20 @@ for (const engine of engines) test(engine+' studio code, clear, format and diff'
   await dialog.locator('.hc-diff').waitFor();
   assert.equal(saved(),'<section><p>Alpha</p><p>Beta</p></section>');
 });
+
+for (const engine of engines) test(engine + ' streams the AI draft into the comment until the reply replaces it', async t => {
+  const {dialog, doc, page} = await viewer(t, engine, 1280);
+  doc.working = true;
+  Object.assign(doc.comments[0], {status:'needs_agent', activity:'thinking', draft:'Reading the file'});
+  const live = dialog.locator('.hc-list article .hc-live');
+  await live.getByText('Reading the file').waitFor();
+  assert.match(await live.innerText(), /AI \(writing\)/);
+  doc.comments[0].draft = 'Reading the file.\n\nChanging the heading';
+  await live.getByText('Changing the heading').waitFor();
+  if (process.env.MD_SHOTS) await page.screenshot({path:path.join(process.env.MD_SHOTS, 'html-comment-draft.png')});
+  doc.comments[0].replies.push({role:'agent', body:'Changed the heading'});
+  Object.assign(doc.comments[0], {status:'needs_person', activity:undefined, draft:undefined});
+  await dialog.locator('.hc-messages:not(.hc-live) .hc-agent').getByText('Changed the heading').waitFor();
+  assert.equal(await live.isHidden(), true);
+  if (process.env.MD_SHOTS) await page.screenshot({path:path.join(process.env.MD_SHOTS, 'html-comment-reply.png')});
+});

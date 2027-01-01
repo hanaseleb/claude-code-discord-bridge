@@ -1082,13 +1082,15 @@ window.ConsoleHtmlComments = (() => {
       if (!cards.has(id)) {
         const chip = h("span", { class: "hc-chip", role: "status" });
         const history = h("div", { class: "hc-messages" });
+        const live = h("div", { class: "hc-messages hc-live", "aria-live": "polite" });
+        live.hidden = true;
         const warning = h("div", { class: "hc-error", role: "alert" });
         const resolve = btn(tr("解決", "Resolve"), async () => {
           resolve.disabled = true;
           await post("/" + id + "/resolve", {});
           resolve.disabled = false;
         });
-        const node = h("article", {}, h("div", { class: "hc-actions" }, chip, resolve), quote(anchor), history, warning);
+        const node = h("article", {}, h("div", { class: "hc-actions" }, chip, resolve), quote(anchor), history, live, warning);
         editor(node, id);
         node.addEventListener("click", e => {
           if (e.target.closest("button, textarea")) return;
@@ -1096,10 +1098,20 @@ window.ConsoleHtmlComments = (() => {
           show(false);
         });
         lost.before(node);
-        cards.set(id, { node, chip, history, warning, resolve });
+        cards.set(id, { node, chip, history, live, warning, resolve });
       }
       const card = cards.get(id);
       const activity = status === "needs_agent" ? comment.activity : null;
+      // What the AI is writing for this comment; the posted reply replaces it.
+      const draft = activity === "thinking" ? comment.draft || "" : "";
+      if (draft !== (card.draft || "")) {
+        card.draft = draft;
+        card.live.hidden = !draft;
+        const text = h("p", { text: draft });
+        card.live.replaceChildren(...(draft ? [h("div", { class: "hc-agent" },
+          h("b", { text: tr("AI（書いています）", "AI (writing)") }), text)] : []));
+        text.scrollTop = text.scrollHeight; // Keep the newest words in view.
+      }
       const same = card.comment?.status === status && card.comment.replies.length === replies.length;
       if (same && card.comment.activity === comment.activity) return false;
       card.comment = comment;
@@ -1293,7 +1305,8 @@ window.ConsoleHtmlComments = (() => {
           revision = data.revision;
         } else if (changed) highlight();
       } catch (err) { error.textContent = err.message; }
-      if (dialog.open && generation === epoch) timer = setTimeout(poll, 2500);
+      const writing = Array.from(cards.values()).some(({ draft, comment }) => draft || comment?.activity === "thinking");
+      if (dialog.open && generation === epoch) timer = setTimeout(poll, writing ? 1000 : 2500);
     }
 
     dialog.addEventListener("keydown", e => e.stopPropagation());

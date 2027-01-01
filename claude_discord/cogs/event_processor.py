@@ -41,7 +41,7 @@ from claude_code_core.frontend import (
 )
 from claude_code_core.types import ElicitationRequest
 
-from .. import anonymize_policy
+from .. import anonymize_policy, html_activity
 from ..claude.types import AskQuestion, MessageType, SessionState, StreamEvent, ToolUseEvent
 from ..collision import extract_written_path
 from ..utils.tasks import drain_tasks
@@ -318,6 +318,7 @@ class EventProcessor:
             await self._on_assistant(event)
         elif event.message_type == MessageType.USER:
             if event.injected_text is not None:
+                html_activity.read(self._config.surface.thread_key, event.injected_text)
                 await self._on_injected_read()
             await self._on_tool_result(event)
         elif event.message_type == MessageType.PROGRESS:
@@ -807,10 +808,12 @@ class EventProcessor:
             delta = event.text[len(self._state.partial_text) :]
             self._state.partial_text = event.text
             if delta:
+                html_activity.stream(self._config.surface.thread_key, event.text)
                 await self._streamer.append(delta)
         else:
             # Complete text block: flush the streamer with any remaining delta.
             delta = event.text[len(self._state.partial_text) :]
+            html_activity.stream(self._config.surface.thread_key, event.text, complete=True)
             if self._streamer.has_content:
                 if delta:
                     await self._streamer.append(delta)

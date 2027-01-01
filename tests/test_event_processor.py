@@ -1838,3 +1838,33 @@ async def test_codex_explicit_context_usage_does_not_double_count_cached_input(
     record = await repo.get(thread.id)
     assert record.context_window == 475000
     assert record.context_used == 100000
+
+
+@pytest.mark.asyncio
+async def test_assistant_text_streams_to_the_comment_it_answers(
+    thread: MagicMock, runner: MagicMock
+) -> None:
+    from claude_discord import html_activity
+
+    config = _make_config(thread, runner)
+    p = EventProcessor(config)
+    key = config.surface.thread_key
+    messages: list[html_activity.Delivery] = []
+    with html_activity.delivering(key, "c1"):
+        html_activity.accepted(key, messages)
+    try:
+        await p.process(
+            StreamEvent(message_type=MessageType.ASSISTANT, text="Hel", is_partial=True)
+        )
+        assert html_activity.draft("c1") == "Hel"
+        await p.process(StreamEvent(message_type=MessageType.ASSISTANT, text="Hello."))
+        assert html_activity.draft("c1") == "Hello."
+        injected = StreamEvent(message_type=MessageType.USER, injected_text="another instruction")
+        await p.process(injected)
+        await p.process(
+            StreamEvent(message_type=MessageType.ASSISTANT, text="Other", is_partial=True)
+        )
+        assert html_activity.draft("c1") == "Hello."
+    finally:
+        html_activity.ended(messages)
+    assert html_activity.draft("c1") == ""

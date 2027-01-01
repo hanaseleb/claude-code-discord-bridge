@@ -252,3 +252,27 @@ test('Markdown direct typing, Ctrl+S and reopening preserve the full document',a
   assert.ok((await cm.innerText()).includes('[ref]: https://example.org'));
   assert.deepEqual(errors,[]);
 });
+
+for (const engine of engines) test(engine+' Markdown streams the AI draft until the reply replaces it',async t=>{
+  const {dialog,inner,comments,click,errors,shot}=await viewer(t,engine,1440,'light');
+  await inner.locator('td').first().evaluate(el=>{
+    document.getSelection().selectAllChildren(el);
+    el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));
+  });
+  await dialog.locator('.hc-compose textarea').fill('地域名を確認');
+  await click('送信');
+  await dialog.locator('.hc-list article').waitFor();
+  Object.assign(comments[0],{activity:'thinking',draft:'表を確認します'});
+  const live=dialog.locator('.hc-live');
+  await live.getByText('表を確認します').waitFor();
+  assert.match(await live.innerText(),/AI（書いています）/);
+  comments[0].draft='表を確認します。\n\n東京の行を直しています';
+  await live.getByText('東京の行を直しています').waitFor();
+  await shot('markdown-comment-draft');
+  comments[0].replies.push({role:'agent',body:'東京の行を直しました'});
+  Object.assign(comments[0],{status:'needs_person',activity:undefined,draft:undefined});
+  await dialog.locator('.hc-messages:not(.hc-live) .hc-agent').getByText('東京の行を直しました').waitFor();
+  assert.equal(await live.isHidden(),true);
+  await shot('markdown-comment-reply');
+  assert.deepEqual(errors,[]);
+});

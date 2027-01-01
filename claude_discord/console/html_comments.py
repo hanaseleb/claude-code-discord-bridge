@@ -386,6 +386,8 @@ class HtmlCommentRoutes:
                 row = comment.to_json()
                 if comment.status == "needs_agent" and comment.id in activity:
                     row["activity"] = activity[comment.id]
+                    if row["activity"] == "thinking" and (draft := html_activity.draft(comment.id)):
+                        row["draft"] = draft
                 rows.append(row)
             working = thread_id in set(self.server.api._running_thread_ids())
             return web.json_response(

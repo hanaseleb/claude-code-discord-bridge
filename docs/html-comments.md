@@ -47,7 +47,10 @@ section changed. The settings key and URLs retain the name `html-comments` for c
    marks the first unanswered comment accepted by a running turn. **Next in line**
    and **Queued** show the remaining delivery order. A turn can receive several
    messages at once, so the agent may reply out of order. **Awaiting AI reply**
-   means no live delivery is known. The agent receives the delivered file path and
+   means no live delivery is known. While the agent is thinking, the text it writes
+   for that comment appears under **AI (writing)** and grows as it streams; the posted
+   reply replaces it. Text the agent writes after reading another message in the same turn
+   is not shown there. The agent receives the delivered file path and
    instructions to edit it in place and reply on the comment. **Your turn** appears
    when the agent replies. Click a comment to return to its location. On small screens,
    use **Comments** to show or hide the list.
