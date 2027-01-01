@@ -77,6 +77,19 @@ async def test_a_headless_bot_waits_for_frontends_but_not_a_discord_login() -> N
         await asyncio.gather(ready, return_exceptions=True)
 
 
+async def test_closing_a_headless_bot_ends_the_headless_run() -> None:
+    """A reserved restart closes the bot; without Discord that must end the process too."""
+    from claude_discord.main import _run_headless
+    from claude_discord.restart_reservation import build_restart_action
+
+    bot = ClaudeDiscordBot(channel_id=0, headless=True)
+    run = asyncio.create_task(_run_headless(bot.headless_stop))
+    await asyncio.sleep(0)
+    assert not run.done()
+    await build_restart_action(bot, command="")()
+    await asyncio.wait_for(run, timeout=1)
+
+
 async def test_scheduler_does_not_claim_due_work_before_headless_frontends_are_ready() -> None:
     from unittest.mock import AsyncMock
 

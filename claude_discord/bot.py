@@ -53,6 +53,9 @@ class ClaudeDiscordBot(commands.Bot):
         #: hosts the Cogs (scheduler, waits, …) but never logs in.
         self.headless = headless
         self._frontends_ready = asyncio.Event()
+        #: Ends a headless run (signals and ``close()`` set it). Without a Discord
+        #: login ``bot.start()`` never runs, so ``close()`` alone would not end the process.
+        self.headless_stop = asyncio.Event()
         self.session_registry = SessionRegistry()
         # Which files each live session writes — CollisionWatchCog compares
         # these to spot two sessions editing the same file.
@@ -75,6 +78,12 @@ class ClaudeDiscordBot(commands.Bot):
             await self._frontends_ready.wait()
             return
         await super().wait_until_ready()
+
+    async def close(self) -> None:
+        try:
+            await super().close()
+        finally:
+            self.headless_stop.set()
 
     def mark_frontends_ready(self) -> None:
         """Release headless background loops after startup has wired their destinations."""

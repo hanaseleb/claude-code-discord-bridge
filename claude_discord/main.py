@@ -271,7 +271,7 @@ async def main() -> None:
         if deleted:
             logger.info("Cleaned up %d old sessions", deleted)
 
-        stop = asyncio.Event()
+        stop = bot.headless_stop  # a reserved restart's bot.close() sets it too
         handles_signals = sys.platform != "win32"  # no add_signal_handler on Windows
         if headless and handles_signals:
             # Before anything is served: a signal during startup must still run the cleanup below.
