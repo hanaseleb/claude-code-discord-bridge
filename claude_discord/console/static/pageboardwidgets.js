@@ -93,7 +93,7 @@ window.ConsoleBoardWidgets = (() => {
     const l = L();
     const toggles = Boolean(children?.length) && !state.fixed;
     return plain(`n:${node.id}`, [own, board.references(node), depth, state, Boolean(children?.length), Boolean(detail)], () => {
-      const title = [h("span", { class: "pb-caret", "aria-hidden": "true", text: toggles ? (state.open ? "▾" : "▸") : "" }),
+      const title = [h("span", { class: "pb-caret caret", "aria-hidden": "true", text: toggles ? (state.open ? "▾" : "▸") : "" }),
         node.icon ? h("span", { class: "pb-icon", text: node.icon }) : null, h("span", { class: "pb-name", text: node.title })];
       return h("li", { class: `pb-line depth-${Math.min(depth, 6)}${state.head ? " head" : ""}${state.off ? " off" : ""}${tone(node.tone)}`,
         "data-node": node.id },
@@ -107,8 +107,8 @@ window.ConsoleBoardWidgets = (() => {
             text:board.action(node.compose).label, onclick:()=>board.compose(state.composing ? null : node.id)}) : null,
           ...(node.actions || []).map(id => board.button(id)),
           detail ? h("button", { type: "button", class: "pb-chip pb-detail-btn", "aria-expanded": state.detail ? "true" : "false",
-            "aria-label": `${l.detail}: ${node.title}`, "data-focus": `detail:${node.id}`, text: `${state.detail ? "▾" : "▸"} ${l.detail}`,
-            onclick: () => board.openDetail(node.id, null) }) : null),
+            "aria-label": `${l.detail}: ${node.title}`, "data-focus": `detail:${node.id}`,
+            onclick: () => board.openDetail(node.id, null) }, h("span", { class: "caret", "aria-hidden": "true", text: state.detail ? "▾" : "▸" }), ` ${l.detail}`) : null),
         node.sub ? h("div", { class: "pb-sub dim" },
           ...node.sub.split("\n").map(text => h("div", { text }))) : null);
     });
@@ -201,7 +201,7 @@ window.ConsoleBoardWidgets = (() => {
       return { ...plain(`s:${s.id}`, [s.title, s.hint, closed], () => h("section", { class: "pb-section", "data-section": s.id },
         s.title ? h("h2", { class: "pb-section-head" }, h("button", { type: "button", "aria-expanded": closed ? "false" : "true",
           "data-focus": `section:${id}`, onclick: () => board.fold(id, !closed) },
-        h("span", { class: "pb-caret", "aria-hidden": "true", text: closed ? "▸" : "▾" }), h("span", { text: s.title }))) : null,
+        h("span", { class: "pb-caret caret", "aria-hidden": "true", text: closed ? "▸" : "▾" }), h("span", { text: s.title }))) : null,
         s.hint && !closed ? h("p", { class: "pb-hint dim", text: s.hint }) : null,
         h("div", { class: "pb-widgets pb-inner" }))),
       inner: closed ? [] : widgets.map((w) => widget(w, board, `${id}\n`)) };

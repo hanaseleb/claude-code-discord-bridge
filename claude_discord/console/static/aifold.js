@@ -47,7 +47,8 @@ window.ConsoleAiFold = (() => {
     const t = text();
     const on = isOpen();
     const summary = btn.dataset.summary || "";
-    btn.textContent = on ? `🤖 ${t.open} ▴` : `🤖 ${t.auto}${summary ? `: ${summary}` : ""} ▸`;
+    btn.replaceChildren(on ? `🤖 ${t.open} ` : `🤖 ${t.auto}${summary ? `: ${summary}` : ""} `,
+      h("span", { class: "caret", "aria-hidden": "true", text: on ? "▾" : "▸" }));
     btn.title = on ? t.hintClose : t.hintOpen;
   }
 

@@ -223,7 +223,7 @@ window.ConsoleFamily = (() => {
         else { folded = !collapsed; localStorage.setItem(FOLDED_KEY, folded ? '1' : '0'); }
         render(item);
       }},
-      h('strong', {text: `${collapsed ? '▸' : '▾'} ${L().title}`}),
+      h('strong', {}, h('span', {class: 'caret', 'aria-hidden': 'true', text: collapsed ? '▸' : '▾'}), ` ${L().title}`),
       h('span', {class: 'family-counts', text: L().counts(family.counts)}));
     const list = h('ul', {class: 'family-tasks', hidden: collapsed}, ...family.rows.map(row => card(row, item.id)));
     const scroll = slot.querySelector('.family-tasks')?.scrollTop || 0;
@@ -257,7 +257,7 @@ window.ConsoleFamily = (() => {
     const toggle = h('button', {class:'thread-group-toggle', type:'button', 'aria-expanded':String(!folded),
       title: folded ? (ja ? '子スレッドを表示' : 'Show the child threads') : (ja ? '子スレッドをたたむ' : 'Fold the child threads'),
       onclick: (e) => { e.stopPropagation(); toggleExpanded(family.root.id); },
-      text: `${folded ? '▸' : '▾'} ${count}${visible}`});
+      }, h('span', {class: 'caret', 'aria-hidden': 'true', text: folded ? '▸' : '▾'}), ` ${count}${visible}`);
     return h('li', {class:'thread-group' + (folded ? ' folded' : '')},
       folded ? null : h('div', {class:'thread-group-heading'},
         h('span', {class:'thread-group-label', text:ja ? '親子グループ' : 'Group'})),

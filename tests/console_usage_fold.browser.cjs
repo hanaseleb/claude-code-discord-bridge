@@ -39,7 +39,7 @@ for(const [width,height] of [[1280,800],[390,844]])test(`usage fold ${width}x${h
  }
  await page.waitForFunction(()=>document.querySelectorAll('#usage .u-be:not(.cl-chip) .u-name').length===1);
  assert.deepEqual(await names(),['Claude']);
- assert.equal(await toggle.textContent(),'+2 ▾');
+ assert.equal(await toggle.textContent(),'+2 ▸');
  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
  assert.equal(await page.locator('#usage .cl-chip').count(),1,'a sign-in chip is not folded away');
  // The toggle shares the default backend's row instead of taking one of its own.
@@ -47,14 +47,14 @@ for(const [width,height] of [[1280,800],[390,844]])test(`usage fold ${width}x${h
  assert.ok(tg.y<be.y+be.height,'toggle sits beside the folded backend');
  await toggle.click();
  assert.deepEqual(await names(),['Claude','Codex','Antigravity']);
- assert.equal(await toggle.textContent(),'▴');
+ assert.equal(await toggle.textContent(),'▾');
  await toggle.click();
  assert.deepEqual(await names(),['Claude']);
  // Keyboard and screen-reader users stay on the toggle through its own re-render and the
  // periodic one, instead of being dropped to the top of the page.
  const onToggle=()=>page.evaluate(()=>document.activeElement?.classList.contains('u-toggle'));
  await toggle.focus();await page.keyboard.press('Space');
- assert.equal(await toggle.textContent(),'▴');
+ assert.equal(await toggle.textContent(),'▾');
  assert.equal(await onToggle(),true,'focus stays on the toggle after it re-renders');
  await page.evaluate(()=>window.dispatchEvent(new Event('resize')));
  assert.equal(await onToggle(),true,'focus survives a periodic re-render');
@@ -62,14 +62,14 @@ for(const [width,height] of [[1280,800],[390,844]])test(`usage fold ${width}x${h
  def='codex';
  await page.evaluate(()=>window.ConsoleBackend.loadDefaults());
  assert.deepEqual(await names(),['Codex']);
- assert.equal(await toggle.textContent(),'+2 ▾');
+ assert.equal(await toggle.textContent(),'+2 ▸');
  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
  // A non-default backend at 80% or more stays out while folded, outlined; the others stay folded.
  agy=.95;
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await page.waitForFunction(()=>document.querySelectorAll('#usage .u-be.alert').length===1);
  assert.deepEqual(await names(),['Codex','Antigravity']);
- assert.equal(await toggle.textContent(),'+1 ▾');
+ assert.equal(await toggle.textContent(),'+1 ▸');
  assert.equal(await page.locator('#usage .u-be.alert .u-name').evaluate(e=>e.firstChild.textContent),'Antigravity');
  // Nearly used up is yellow; fully used up (or refused) is red.
  assert.match(await page.locator('#usage .u-be.alert').getAttribute('class'),/\bwarn\b/);
@@ -83,7 +83,7 @@ for(const [width,height] of [[1280,800],[390,844]])test(`usage fold ${width}x${h
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await page.waitForFunction(()=>document.querySelectorAll('#usage .u-be.alert').length===0);
  assert.deepEqual(await names(),['Codex']);
- assert.equal(await toggle.textContent(),'+2 ▾');
+ assert.equal(await toggle.textContent(),'+2 ▸');
 });
 
 // Red is only for what cannot take work now, everywhere the strip speaks: the percentage never reads
