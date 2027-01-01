@@ -39,6 +39,7 @@
 .hc-person b { text-align:right; color:var(--me); }
 .hc-messages p { margin:2px 0 0; line-height:1.55; overflow-wrap:anywhere; }
 .hc-live { margin-top:0; }
+.hc-state { margin:0 0 8px; }
 .hc-live p { white-space:pre-wrap; max-height:14em; overflow-y:auto; }
 .hc-side article[data-activity="thinking"] { border-color:var(--ai); box-shadow:0 0 0 2px color-mix(in srgb,var(--ai) 15%,transparent); }
 .hc-side article[data-activity="next"] .hc-chip { background:color-mix(in srgb,var(--ai) 10%,var(--panel)); }

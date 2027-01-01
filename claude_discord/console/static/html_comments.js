@@ -1090,7 +1090,9 @@ window.ConsoleHtmlComments = (() => {
           await post("/" + id + "/resolve", {});
           resolve.disabled = false;
         });
-        const node = h("article", {}, h("div", { class: "hc-actions" }, chip, resolve), quote(anchor), history, live, warning);
+        const node = h("article", {}, h("div", { class: "hc-actions" }, resolve), quote(anchor), history, live,
+          // Beside the reply box: at the top it scrolled out of view in a long discussion.
+          h("div", { class: "hc-state" }, chip), warning);
         editor(node, id);
         node.addEventListener("click", e => {
           if (e.target.closest("button, textarea")) return;

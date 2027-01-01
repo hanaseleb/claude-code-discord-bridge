@@ -772,12 +772,20 @@ for (const engine of engines) test(engine+' studio code, clear, format and diff'
 for (const engine of engines) test(engine + ' streams the AI draft into the comment until the reply replaces it', async t => {
   const {dialog, doc, page} = await viewer(t, engine, 1280);
   doc.working = true;
+  for (let i = 1; i <= 4; i++) doc.comments[0].replies.push({role:'person', body:'Earlier request ' + i},
+    {role:'agent', body:'Earlier reply ' + i});
   Object.assign(doc.comments[0], {status:'needs_agent', activity:'thinking', draft:'Reading the file'});
   const live = dialog.locator('.hc-list article .hc-live');
   await live.getByText('Reading the file').waitFor();
   assert.match(await live.innerText(), /AI \(writing\)/);
   doc.comments[0].draft = 'Reading the file.\n\nChanging the heading';
   await live.getByText('Changing the heading').waitFor();
+  const card = dialog.locator('.hc-list article').first();
+  const top = async sel => (await card.locator(sel).first().boundingBox()).y;
+  // The state and the draft sit under the discussion, right above the reply box.
+  assert.ok(await top('.hc-messages:not(.hc-live)') < await top('.hc-live'));
+  assert.ok(await top('.hc-live') < await top('.hc-chip'));
+  assert.ok(await top('.hc-chip') < await top('textarea'));
   if (process.env.MD_SHOTS) await page.screenshot({path:path.join(process.env.MD_SHOTS, 'html-comment-draft.png')});
   doc.comments[0].replies.push({role:'agent', body:'Changed the heading'});
   Object.assign(doc.comments[0], {status:'needs_person', activity:undefined, draft:undefined});

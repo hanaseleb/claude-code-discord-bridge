@@ -268,6 +268,12 @@ for (const engine of engines) test(engine+' Markdown streams the AI draft until 
   assert.match(await live.innerText(),/AI（書いています）/);
   comments[0].draft='表を確認します。\n\n東京の行を直しています';
   await live.getByText('東京の行を直しています').waitFor();
+  const card = dialog.locator('.hc-list article').first();
+  const top = async sel => (await card.locator(sel).first().boundingBox()).y;
+  // The state and the draft sit under the discussion, right above the reply box.
+  assert.ok(await top('.hc-messages:not(.hc-live)') < await top('.hc-live'));
+  assert.ok(await top('.hc-live') < await top('.hc-chip'));
+  assert.ok(await top('.hc-chip') < await top('textarea'));
   await shot('markdown-comment-draft');
   comments[0].replies.push({role:'agent',body:'東京の行を直しました'});
   Object.assign(comments[0],{status:'needs_person',activity:undefined,draft:undefined});

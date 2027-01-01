@@ -43,7 +43,8 @@ section changed. The settings key and URLs retain the name `html-comments` for c
    sends the request to the conversation that delivered the file. **Thread** opens that
    conversation in a new tab. If you see **Saved, but not delivered to AI**, the comment
    is on file. Check the conversation before sending a follow-up.
-3. Your messages appear on the right and AI replies on the left. **AI is thinking**
+3. Your messages appear on the right and AI replies on the left. The state of a comment
+   is shown just above its reply box, so it stays in view in a long discussion. **AI is thinking**
    marks the first unanswered comment accepted by a running turn. **Next in line**
    and **Queued** show the remaining delivery order. A turn can receive several
    messages at once, so the agent may reply out of order. **Awaiting AI reply**
