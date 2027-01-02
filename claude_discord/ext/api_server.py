@@ -483,6 +483,10 @@ class ApiServer:
         from .notice_router import NoticeRouter
 
         self.notice_router = NoticeRouter(self)
+        # Asks whether to pause a scheduled task that keeps failing (task_health.py).
+        from .task_health_offer import TaskHealthOffer
+
+        self.task_health = TaskHealthOffer(self)
         # Everything setup_bridge built. The Ebi AI Console reads its session
         # wiring (backend factory, settings, ledger) from here to run agents
         # in conversations of its own. None until apply_to_api_server.
@@ -796,6 +800,7 @@ class ApiServer:
 
         self._console = await maybe_start_console(self)
         self.notice_router.start()
+        self.task_health.start()
 
     async def _start_external_listener(self) -> None:
         """Start the ingest-only listener on a non-localhost interface.
@@ -842,6 +847,7 @@ class ApiServer:
         question_nudge.clear_open_card_probe(self.open_card_titles)
         turn_settlement.clear_settler(self.thread_settler)
         await self.notice_router.stop()
+        await self.task_health.stop()
         if self._runner:
             await self._runner.cleanup()
         if self._ext_runner:

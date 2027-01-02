@@ -45,6 +45,7 @@ from ..database.review_repo import ReviewDeckRepository
 from ..decision_answer import COMPLETE_ANSWER_NOTE, compose_answer, read_choice
 from ..decision_default import DefaultPolicy, resolve_policy
 from ..decision_request import card_closed_note
+from ..ext.task_health_offer import answered_options, settle_answer
 from ..human_activity import note_human_activity
 from ..listening import PortInUseError, start_listener
 from ..message_actions import message_actions
@@ -52,6 +53,7 @@ from ..notice_kinds import NOTICE_ORIGIN
 from ..resumption import Resume, own_resumes, reporting_links
 from ..routines import Engine as RoutineEngine
 from ..server_shutdown import STOP_GRACE_SECONDS
+from ..task_health import TASK_HEALTH_ORIGIN
 from ..teams_exporter import source_tags
 from ..thread_marker import OUTCOME_DONE, thread_outcome
 from ..thread_status import request_thread_outcome, schedule_thread_outcome
@@ -2312,6 +2314,11 @@ class ConsoleServer:
             return _error(str(exc), 400)
         if await self._close_notice_card(item_id, request_id):
             return web.json_response({"status": "closed", "closed": 1})
+        settled = await self._settle_task_health_card(item_id, request_id, body.get("choice"))
+        if settled == "error":
+            return _error("the scheduled task could not be changed; try again", 500)
+        if settled is not None:
+            return web.json_response({"status": "closed", "closed": 1, "task": settled})
         note = await self._card_closed_note(item_id, request_id)
         if note is not None and answered is not None:
             note += COMPLETE_ANSWER_NOTE
@@ -2349,6 +2356,29 @@ class ConsoleServer:
             logger.exception("console: notice card %s not closed", request_id)
             return False
         return True
+
+    async def _settle_task_health_card(
+        self, item_id: str, request_id: Any, raw_choice: Any
+    ) -> str | None:
+        """Answering a card about a failing scheduled task acts on the task; no turn starts.
+
+        Only a tap on "Pause" turns the task off. The outcome, or None for any other card.
+        """
+        target = self._reply_target(item_id, request_id)
+        card = await self._reply_card(item_id, request_id, "a task health answer")
+        if target is None or card is None or card.origin != TASK_HEALTH_ORIGIN:
+            return None
+        options = answered_options(raw_choice, card.as_dict()["card"])
+        try:
+            outcome = await settle_answer(card, options, getattr(self.api, "task_repo", None))
+            # The card stays open when the task could not be changed: the person can tap again.
+            if await target[0].close(card.thread_id, reason="answered", request_id=card.id):
+                self.providers.goal_event(card.thread_id, "answer")
+        except Exception:
+            logger.exception("console: task health card %s not settled", request_id)
+            return "error"
+        logger.info("console: task health card %s answered: %s", request_id, outcome)
+        return outcome
 
     async def _reply_card(
         self, item_id: str, request_id: Any, purpose: str

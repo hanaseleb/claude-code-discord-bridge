@@ -48,6 +48,29 @@ all. Results stay when a task is renamed or deleted.
 `failed`, `interrupted` and `timeout` **need attention** until you check them or a later run of the
 same schedule ends well. Runs from before this history existed have a time but no result.
 
+### A task that keeps failing
+
+When the last 3 runs of a recurring AI task all `failed`, the relay asks once whether to pause it.
+The card appears on the home screen and in the Notifications conversation. It names the task,
+the start of its prompt, each failed run with its reason, and a link to the latest failed run.
+`interrupted` and `cancelled` runs are skipped: they say nothing about the task. Any other ending
+restarts the count.
+
+- **Pause** turns the task off. It is not deleted; resume it from the list.
+- **Keep running** changes nothing. The relay does not ask about that task again for 14 days.
+
+The relay never pauses a task by itself. A typed reply, a dismissed card or no answer leaves the
+task running. The relay waits the same 14 days before it asks about that task again, and it asks
+only if the task is still failing then. Answering starts no agent turn.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `CCDB_TASK_HEALTH_FAILURES` | `3` | Failed runs in a row that make a card. `0` turns it off |
+| `CCDB_TASK_HEALTH_QUIET_DAYS` | `14` | Days without asking again about the same task |
+| `CCDB_TASK_HEALTH_CHECK_SECONDS` | `600` | How often the relay looks (at least 60) |
+
+The card is in the language of `CCDB_NOTIFY_LANG` (`ja` by default).
+
 ## Register through the API
 
 ```bash

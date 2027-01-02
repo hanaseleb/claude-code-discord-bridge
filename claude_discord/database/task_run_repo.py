@@ -60,6 +60,10 @@ CREATE TABLE IF NOT EXISTS schedule_acks (
     run_ref         TEXT NOT NULL,
     acknowledged_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS task_health_quiet (
+    task_id     INTEGER PRIMARY KEY,
+    quiet_until REAL    NOT NULL
+);
 """
 
 
@@ -184,3 +188,18 @@ class TaskRunRepository:
                 await db.execute("SELECT schedule_key, run_ref FROM schedule_acks")
             ).fetchall()
         return {row["schedule_key"]: row["run_ref"] for row in rows}
+
+    async def quiet_until(self) -> dict[int, float]:
+        """Task id → until when the relay does not ask about a failing task (#task-health)."""
+        async with sqlite_pool.connect_rows(self.db_path) as db:
+            rows = await (
+                await db.execute("SELECT task_id, quiet_until FROM task_health_quiet")
+            ).fetchall()
+        return {row["task_id"]: row["quiet_until"] for row in rows}
+
+    async def set_quiet_until(self, task_id: int, until: float) -> None:
+        await sqlite_pool.execute_write(
+            self.db_path,
+            "INSERT OR REPLACE INTO task_health_quiet VALUES (?, ?)",
+            (task_id, until),
+        )

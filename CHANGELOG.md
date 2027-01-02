@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A scheduled task that keeps failing gets a card asking whether to pause it.** After 3 failed
+  runs in a row, the relay asks once. **Pause** turns the task off. **Keep running** stops the
+  questions about that task for 14 days. The relay never pauses a task by itself. See
+  [Schedules](docs/schedules.md#a-task-that-keeps-failing).
 - Open the shield in a local anonymized conversation to inspect the last accepted request
   for up to ten minutes. Add names to a context dictionary in the local Workspace panel.
 - Claude Code shows when the first local inspection takes time. Concurrent starts reuse
