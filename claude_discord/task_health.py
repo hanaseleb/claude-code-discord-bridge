@@ -115,9 +115,17 @@ def should_offer(
 
 
 def offer_spec(
-    task: Mapping[str, Any], streak: Sequence[Mapping[str, Any]], config: TaskHealthConfig
+    task: Mapping[str, Any],
+    streak: Sequence[Mapping[str, Any]],
+    config: TaskHealthConfig,
+    *,
+    private: bool = False,
 ) -> DecisionRequestSpec:
-    """The card about *task*, whose failed runs (newest first) are *streak*."""
+    """The card about *task*, whose failed runs (newest first) are *streak*.
+
+    *private*: the task's conversations are anonymized, so its prompt and error text stay out
+    of the card, which lives in a conversation that is not.
+    """
     t = _LABELS[config.lang]
     name = str(task.get("name") or task.get("id"))
     count = len(streak)
@@ -127,13 +135,14 @@ def offer_spec(
         t["task"].format(name=name, id=task.get("id")),
         "",
         t["prompt"],
-        _clip(str(task.get("prompt") or ""), _PROMPT_MAX) or "-",
+        t["private"] if private else _clip(str(task.get("prompt") or ""), _PROMPT_MAX) or "-",
         "",
         t["runs"].format(n=count),
     ]
     for run in streak:
         when = _when(run.get("started_at"))
-        error = _clip(str(run.get("error") or ""), _ERROR_MAX) or t["no_error"]
+        error = t["private"] if private else _clip(str(run.get("error") or ""), _ERROR_MAX)
+        error = error or t["no_error"]
         lines.append(f"- {when}: {error}")
     if last_thread:
         lines += ["", t["last_thread"].format(thread=last_thread)]
@@ -197,6 +206,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "prompt": "何をするタスクか（指示の冒頭）:",
         "runs": "失敗した実行（新しい順、{n}回）:",
         "no_error": "理由の記録なし",
+        "private": "（匿名化の対象なので省略。会話を開いて確認してください）",
         "last_thread": "最後に失敗した実行の会話: [開く](/#focus/t{thread})",
     },
     "en": {
@@ -223,6 +233,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "prompt": "What it does (start of its prompt):",
         "runs": "Failed runs (newest first, {n}):",
         "no_error": "no reason recorded",
+        "private": "(left out: this task is anonymized; open its conversation)",
         "last_thread": "Conversation of the latest failed run: [open](/#focus/t{thread})",
     },
 }

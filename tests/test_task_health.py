@@ -21,7 +21,7 @@ from claude_discord.task_health import (
     offer_spec,
     should_offer,
 )
-from tests.console_sessions import WRITE
+from tests.console_sessions import AUTH, WRITE
 from tests.console_sessions import env as env
 from tests.console_sessions import settle as _settle
 from tests.console_sessions import start_conversation as _start
@@ -182,19 +182,54 @@ async def test_keep_running_is_not_asked_again_for_a_while(stores) -> None:
     assert (await tasks.get(task_id))["enabled"]
 
 
-async def test_pause_turns_the_task_off_and_a_reply_never_does(stores) -> None:
+async def test_only_a_tap_on_pause_turns_the_task_off(stores) -> None:
     tasks, decisions = stores
     task_id = await make(tasks)
     await fail(tasks, task_id, 3)
     await TaskHealthOffer(host(tasks, decisions), CONFIG).check(now=1000.0)
     [card] = await decisions.list_open()
-    assert await settle_answer(card, None, tasks) == "kept_by_reply"
+    assert await settle_answer(card, (), tasks) == "ignored"
+    assert await settle_answer(card, (STOP, KEEP), tasks) == "ignored"
     assert await settle_answer(card, (KEEP,), tasks) == "kept"
     assert (await tasks.get(task_id))["enabled"]
     assert await settle_answer(card, (STOP,), tasks) == "stopped"
     assert not (await tasks.get(task_id))["enabled"]
     await tasks.delete(task_id)
     assert await settle_answer(card, (STOP,), tasks) == "gone"
+
+
+async def test_a_card_closes_when_the_task_recovers_or_is_paused(stores) -> None:
+    tasks, decisions = stores
+    offer = TaskHealthOffer(host(tasks, decisions), CONFIG)
+    healed, paused = await make(tasks), await make(tasks, name="Other")
+    await fail(tasks, healed, 3)
+    await fail(tasks, paused, 3)
+    assert await offer.check(now=1000.0) == 2
+    run = await tasks.runs.start(await tasks.get(healed), "schedule")
+    await tasks.runs.finish(run, "success")
+    await tasks.set_enabled(paused, enabled=False)
+    await offer.check(now=1001.0)
+    assert await decisions.list_open() == []
+
+
+async def test_an_anonymized_task_keeps_its_prompt_and_errors_off_the_card(
+    stores, monkeypatch
+) -> None:
+    from claude_discord import anonymize_policy
+
+    class Policy:
+        async def task_on(self, name: str) -> bool:
+            return name == "Secret"
+
+    monkeypatch.setattr(anonymize_policy, "current", lambda: Policy())
+    tasks, decisions = stores
+    task_id = await make(tasks, name="Secret", prompt="Call ACME Corp about the deal")
+    await fail(tasks, task_id, 3)
+    await TaskHealthOffer(host(tasks, decisions), CONFIG).check(now=1.0)
+    [card] = await decisions.list_open()
+    assert "ACME" not in card.detail["materials"]
+    assert "backend exited" not in card.detail["materials"]
+    assert "匿名化" in card.detail["materials"]
 
 
 async def test_nothing_is_carded_without_a_notifications_conversation(stores) -> None:
@@ -248,14 +283,27 @@ async def test_a_tap_on_pause_in_the_console_pauses_the_task_without_a_turn(
     assert len(env.runs) == turns
 
 
-async def test_a_typed_reply_to_the_card_keeps_the_task(env, console_stores) -> None:
+async def test_a_typed_reply_is_refused_and_the_card_stays(env, console_stores) -> None:
     tasks, decisions = console_stores
     item_id, task_id, card = await _carded(env, tasks, decisions)
+    turns = len(env.runs)
     response = await env.client.post(
         f"/console/api/items/{item_id}/reply",
         json={"text": "止めて", "request_id": card.id},
         headers=WRITE,
     )
-    assert (await response.json())["task"] == "kept_by_reply"
+    await _settle(env.host)
+    assert response.status == 409
+    assert "ボタン" in (await response.json())["error"]
     assert (await tasks.get(task_id))["enabled"]
-    assert await decisions.list_open() == []
+    assert [c.id for c in await decisions.list_open()] == [card.id]
+    assert len(env.runs) == turns
+
+
+async def test_the_card_is_on_the_home_screen(env, console_stores) -> None:
+    tasks, decisions = console_stores
+    _, _, card = await _carded(env, tasks, decisions)
+    board = await (await env.client.get("/console/api/board", headers=AUTH)).json()
+    decide = board["secretary"]["decide"]
+    assert [c["request_id"] for c in decide] == [card.id]
+    assert decide[0]["origin"] == TASK_HEALTH_ORIGIN

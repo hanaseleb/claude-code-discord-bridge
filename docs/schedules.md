@@ -59,9 +59,12 @@ restarts the count.
 - **Pause** turns the task off. It is not deleted; resume it from the list.
 - **Keep running** changes nothing. The relay does not ask about that task again for 14 days.
 
-The relay never pauses a task by itself. A typed reply, a dismissed card or no answer leaves the
-task running. The relay waits the same 14 days before it asks about that task again, and it asks
-only if the task is still failing then. Answering starts no agent turn.
+The relay never pauses a task by itself. Only a tap on a button counts: a typed reply is refused
+and the card stays. A dismissed card or no answer leaves the task running. The relay waits the
+same 14 days before it asks about that task again, and it asks only if the task is still failing
+then. If the task recovers or you pause it from the list first, the card closes. Answering starts
+no agent turn. For a task whose conversations are anonymized, the card leaves out its prompt and
+error text.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

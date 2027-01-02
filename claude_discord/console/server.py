@@ -45,7 +45,7 @@ from ..database.review_repo import ReviewDeckRepository
 from ..decision_answer import COMPLETE_ANSWER_NOTE, compose_answer, read_choice
 from ..decision_default import DefaultPolicy, resolve_policy
 from ..decision_request import card_closed_note
-from ..ext.task_health_offer import answered_options, settle_answer
+from ..ext.task_health_offer import answered_options, needs_tap_message, settle_answer
 from ..human_activity import note_human_activity
 from ..listening import PortInUseError, start_listener
 from ..message_actions import message_actions
@@ -2317,6 +2317,8 @@ class ConsoleServer:
         settled = await self._settle_task_health_card(item_id, request_id, body.get("choice"))
         if settled == "error":
             return _error("the scheduled task could not be changed; try again", 500)
+        if settled == "needs_tap":
+            return _error(needs_tap_message(), 409)
         if settled is not None:
             return web.json_response({"status": "closed", "closed": 1, "task": settled})
         note = await self._card_closed_note(item_id, request_id)
@@ -2362,13 +2364,17 @@ class ConsoleServer:
     ) -> str | None:
         """Answering a card about a failing scheduled task acts on the task; no turn starts.
 
-        Only a tap on "Pause" turns the task off. The outcome, or None for any other card.
+        Only a tap turns the task off or keeps it. A typed reply is refused ("needs_tap") and
+        the card stays: guessing "stop" from words could pause a task nobody meant to. The
+        outcome, or None for any other card.
         """
         target = self._reply_target(item_id, request_id)
         card = await self._reply_card(item_id, request_id, "a task health answer")
         if target is None or card is None or card.origin != TASK_HEALTH_ORIGIN:
             return None
         options = answered_options(raw_choice, card.as_dict()["card"])
+        if options is None:
+            return "needs_tap"
         try:
             outcome = await settle_answer(card, options, getattr(self.api, "task_repo", None))
             # The card stays open when the task could not be changed: the person can tap again.

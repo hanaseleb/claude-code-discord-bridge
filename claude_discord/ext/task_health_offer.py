@@ -12,6 +12,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any, Protocol
 
+from .. import anonymize_policy
 from ..background import BackgroundWorker, repeat
 from ..task_health import (
     KEEP,
@@ -67,12 +68,21 @@ class TaskHealthOffer(BackgroundWorker):
             return 0
         now = time.time() if now is None else now
         quiet = await tasks.runs.quiet_until()
+        open_cards = {
+            card.key: card
+            for card in await decisions.list_open()
+            if card.origin == TASK_HEALTH_ORIGIN
+        }
         surface: ConversationSurface | None = None
         made = 0
         for task in await tasks.get_all():
-            if not task["enabled"] or task["one_shot"]:
-                continue
             runs = await tasks.runs.recent(limit=RUNS_READ, task_id=task["id"])
+            stale = open_cards.get(card_key(task["id"]))
+            if not task["enabled"] or task["one_shot"] or not failure_streak(runs):
+                # Paused, or no longer failing: a card still open would ask about nothing.
+                if stale is not None:
+                    await decisions.close(stale.thread_id, reason="resolved", request_id=stale.id)
+                continue
             if not should_offer(
                 task, runs, quiet_until=quiet.get(task["id"]), now=now, config=self.config
             ):
@@ -82,12 +92,13 @@ class TaskHealthOffer(BackgroundWorker):
                 if surface is None:
                     return made
             thread = int(surface.thread_key)
-            key = card_key(task["id"])
             # Quiet first: a card that cannot be stored must not be retried every pass.
             await tasks.runs.set_quiet_until(task["id"], now + self.config.quiet_seconds)
-            if await decisions.get_open(thread, key) is not None:
+            if stale is not None:
                 continue
-            spec = offer_spec(task, failure_streak(runs), self.config)
+            policy = anonymize_policy.current()
+            private = policy is not None and await policy.task_on(task["name"])
+            spec = offer_spec(task, failure_streak(runs), self.config, private=private)
             stored = await decisions.put(
                 thread, spec, origin=TASK_HEALTH_ORIGIN, source_thread_id=thread
             )
@@ -98,27 +109,28 @@ class TaskHealthOffer(BackgroundWorker):
 
 async def settle_answer(
     card: DecisionRequest,
-    options: tuple[int, ...] | None,
+    options: tuple[int, ...],
     tasks: TaskRepository | None,
     *,
     quiet_seconds: int | None = None,
     now: float | None = None,
 ) -> str:
-    """Do what the person chose on a task-health *card*; what was done.
+    """Do what the person tapped on a task-health *card*; what was done.
 
-    Only a tap on "Pause" turns the task off. "Keep running", a typed reply or a note
-    changes nothing but starts the quiet time again.
+    Only a tap on "Pause" turns the task off; "Keep running" starts the quiet time again.
     """
     task_id = _task_id(card.key)
     if tasks is None or task_id is None:
         return "ignored"
     if options == (STOP,):
         return "stopped" if await tasks.set_enabled(task_id, enabled=False) else "gone"
+    if options != (KEEP,):
+        return "ignored"
     if quiet_seconds is None:
         quiet_seconds = TaskHealthConfig.from_env().quiet_seconds
     now = time.time() if now is None else now
     await tasks.runs.set_quiet_until(task_id, now + quiet_seconds)
-    return "kept" if options == (KEEP,) else "kept_by_reply"
+    return "kept"
 
 
 def _task_id(key: str) -> int | None:
@@ -132,3 +144,10 @@ def answered_options(raw_choice: Any, card: dict[str, Any]) -> tuple[int, ...] |
 
     choice = read_choice(raw_choice, card)
     return choice.options if choice is not None else None
+
+
+def needs_tap_message() -> str:
+    """Why a typed reply to the card was refused, in the card's language."""
+    if TaskHealthConfig.from_env().lang == "en":
+        return "Tap one of the card's buttons: a typed reply does not change the task"
+    return "カードのボタンで選んでください（文字の返信ではタスクは変わりません）"

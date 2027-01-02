@@ -18,8 +18,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 
 | | Discord | Console | Teams |
 |---|---|---|---|
-| ✅ works | 52 | 61 | 48 |
-| ❌ gap | 10 | 1 | 13 |
+| ✅ works | 52 | 62 | 48 |
+| ❌ gap | 11 | 1 | 14 |
 | ➖ n/a | 0 | 0 | 1 |
 
 **Discord only** (0): .
@@ -64,6 +64,7 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Wait for an external job and resume the conversation 🧪 | ✅ | ✅ | ✅ |
 | Scheduled task opens a conversation 🧪 | ✅ | ✅ | ✅ |
 | Scheduled tasks keep a result per run, and one-time work runs once | ✅ | ✅ | ✅ |
+| A scheduled task that keeps failing gets one card asking whether to pause it | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Scheduled notification (/api/schedule) 🧪 | ✅ | ✅ | ✅ |
 | Immediate notification (/api/notify) 🧪 | ✅ | ✅ | ✅ |
 | Message another conversation (/api/threads/{id}/message) 🧪 | ✅ | ✅ | ✅ |
@@ -86,6 +87,8 @@ operated may follow the frontend (a button, a reaction or a typed `/command`).
 | Answer a decision request card | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 | Review a deck of visual checks | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) | ✅ | ❌ [#1838](https://github.com/ebibibi/ebi-agent-chat-relay/issues/1838) |
 
+- **A scheduled task that keeps failing gets one card asking whether to pause it** on Discord: The card lives in the Console's Notifications conversation; Discord gets nothing.
+- **A scheduled task that keeps failing gets one card asking whether to pause it** on Teams: The card lives in the Console's Notifications conversation; Teams gets nothing.
 - **Define an outcome, plan with AI and mark a goal achieved without a notes provider** on Discord: Managing Console goals requires the Goals screen.
 - **Define an outcome, plan with AI and mark a goal achieved without a notes provider** on Teams: Managing Console goals requires the Goals screen.
 - **See without AI which goals stopped or passed a date, and start the next step (ADR-0051)** on Discord: Goals needing attention are read on the Goals screen or the Secretary home.

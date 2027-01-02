@@ -169,6 +169,14 @@ console = { status = "yes", via = "/console/api/schedules" }
 teams = { status = "yes", via = "the same scheduler; results through GET /api/tasks/{id}/runs" }
 
 [[capability]]
+id = "scheduled-task-failing-offer"
+title = "A scheduled task that keeps failing gets one card asking whether to pause it"
+area = "automation"
+discord = { status = "gap", issue = 1838, reason = "The card lives in the Console's Notifications conversation; Discord gets nothing." }
+console = { status = "yes", via = "decision card in the Notifications conversation (docs/schedules.md)" }
+teams = { status = "gap", issue = 1838, reason = "The card lives in the Console's Notifications conversation; Teams gets nothing." }
+
+[[capability]]
 id = "scheduled-notification"
 title = "Scheduled notification (/api/schedule)"
 area = "automation"
