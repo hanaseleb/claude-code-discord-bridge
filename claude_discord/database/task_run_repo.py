@@ -190,7 +190,7 @@ class TaskRunRepository:
         return {row["schedule_key"]: row["run_ref"] for row in rows}
 
     async def quiet_until(self) -> dict[int, float]:
-        """Task id → until when the relay does not ask about a failing task (#task-health)."""
+        """Task id → until when the relay does not ask about a failing task (#2861)."""
         async with sqlite_pool.connect_rows(self.db_path) as db:
             rows = await (
                 await db.execute("SELECT task_id, quiet_until FROM task_health_quiet")
