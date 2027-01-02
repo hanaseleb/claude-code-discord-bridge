@@ -118,3 +118,24 @@ test('usage colours: red only when a backend cannot take work', async t => {
  assert.equal(await border('#usage .cl-chip'), red);
  assert.equal(await border('.usage-icon'), red);
 });
+
+// The compact phone header can switch on after the strip has already folded (its preview setting
+// arrives by fetch). Opened from the 📊 icon, every backend then still gets its own width instead
+// of being squeezed onto the folded row with the text running into the next card.
+test('usage strip opened from the compact header is not left folded', async t => {
+ const browser = await launchBrowser(t);
+ const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});page.setDefaultTimeout(4000);
+ await routeConsole(page, async (route, {pathname: name}) => route.fulfill({json:
+  name.endsWith('/board') ? {items:[],slots:{},places:[]}
+  : name.endsWith('/usage') ? {now:Math.floor(Date.now()/1000),...USAGE(.5)}
+  : name.endsWith('/defaults') ? {backend:'claude',model:null,effort:null}
+  : {}}));
+ await page.goto('http://console.test/?lang=en');
+ await page.locator('#usage.folded').waitFor();
+ await page.evaluate(() => { document.documentElement.classList.add('phone-compact'); window.dispatchEvent(new Event('console-phone-compact-change')); });
+ await page.locator('.usage-icon').click();
+ await page.waitForFunction(() => document.querySelectorAll('#usage .u-be .u-name').length === 3);
+ assert.equal(await page.locator('#usage').evaluate(e => e.classList.contains('folded')), false);
+ const overflow = await page.locator('#usage .u-be').evaluateAll(es => es.filter(e => e.scrollWidth > e.clientWidth + 1).length);
+ assert.equal(overflow, 0, 'no card is narrower than its text');
+});
